@@ -20,6 +20,14 @@ Faker>=20.0.0
 ruff>=0.4.0
 
 structlog>=26.1.0
+opentelemetry-api>=1.28.0
+opentelemetry-sdk>=1.28.0
+opentelemetry-instrumentation-fastapi>=0.49b1
+opentelemetry-instrumentation-httpx>=0.49b1
+opentelemetry-instrumentation-redis>=0.49b1
+opentelemetry-instrumentation-celery>=0.49b1
+opentelemetry-instrumentation-sqlalchemy>=0.49b1
+opentelemetry-exporter-otlp>=1.28.0
 PyJWT[crypto]>=2.13.0
 reportlab>=5.0.0
 google-generativeai>=0.4.1

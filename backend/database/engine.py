@@ -72,8 +72,20 @@ def get_engine() -> AsyncEngine:
             }
         )
 
-    if settings.use_pgbouncer and "asyncpg" in url:
-        engine_kwargs["connect_args"] = {"statement_cache_size": 0}
+    if "asyncpg" in url:
+        connect_args: dict[str, Any] = {
+            "timeout": settings.connect_timeout,
+            "command_timeout": settings.command_timeout,
+        }
+        if settings.use_pgbouncer:
+            connect_args["statement_cache_size"] = 0
+        else:
+            connect_args["server_settings"] = {
+                "statement_timeout": str(settings.statement_timeout_ms),
+                "lock_timeout": str(settings.lock_timeout_ms),
+                "idle_in_transaction_session_timeout": str(settings.idle_in_transaction_timeout_ms),
+            }
+        engine_kwargs["connect_args"] = connect_args
 
     logger.info("Initializing SQLAlchemy AsyncEngine", url=url.split("@")[-1], loop_id=id(loop) if loop else 0, is_celery=is_celery)
     engine = create_async_engine(url, **engine_kwargs)
@@ -81,6 +93,37 @@ def get_engine() -> AsyncEngine:
     @event.listens_for(engine.sync_engine, "begin")
     def _bind_rls_on_begin(conn: Any) -> None:
         apply_rls_context_to_sync_connection(conn)
+
+    @event.listens_for(engine.sync_engine, "before_cursor_execute")
+    def _before_cursor_execute(conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool) -> None:
+        import time
+
+        conn.info.setdefault("_query_start_time", []).append(time.perf_counter())
+
+    @event.listens_for(engine.sync_engine, "after_cursor_execute")
+    def _after_cursor_execute(conn: Any, cursor: Any, statement: str, parameters: Any, context: Any, executemany: bool) -> None:
+        import time
+
+        stack = conn.info.get("_query_start_time")
+        if stack:
+            duration = max(0.0, time.perf_counter() - stack.pop())
+            op = (statement.lstrip().split(None, 1)[0].upper() if statement else "OTHER")
+            if op not in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                op = "OTHER"
+            try:
+                from backend.observability.metrics.prometheus import record_db_query_duration
+
+                record_db_query_duration(op, duration)
+            except Exception:
+                pass
+
+    @event.listens_for(engine.sync_engine, "handle_error")
+    def _handle_cursor_error(exception_context: Any) -> None:
+        conn = getattr(exception_context, "connection", None)
+        if conn is not None:
+            stack = conn.info.get("_query_start_time")
+            if stack:
+                stack.pop()
 
     if loop is not None:
         _state.engines[loop] = engine
@@ -159,7 +202,16 @@ def get_raw_engine() -> AsyncEngine:
 
     settings = get_settings().database
     url = settings.url
-    raw_engine = create_async_engine(url, pool_pre_ping=True)
+    raw_kwargs: dict[str, Any] = {"pool_pre_ping": True}
+    if "sqlite" not in url:
+        raw_kwargs["pool_size"] = 1
+        raw_kwargs["max_overflow"] = 0
+    if "asyncpg" in url:
+        raw_kwargs["connect_args"] = {
+            "timeout": settings.connect_timeout,
+            "command_timeout": settings.command_timeout,
+        }
+    raw_engine = create_async_engine(url, **raw_kwargs)
 
     if loop is not None:
         _state.raw_engines[loop] = raw_engine
@@ -216,3 +268,62 @@ async def close_db() -> None:
     if _state.fallback_raw_engine:
         await _state.fallback_raw_engine.dispose()
         _state.fallback_raw_engine = None
+
+
+_TRANSIENT_SQLSTATES = {"40001", "40P01", "57P01", "57P02", "57P03", "08000", "08003", "08006"}
+
+
+def is_transient_db_error(exc: BaseException) -> bool:
+    """Return True for transient PostgreSQL/asyncpg errors safe for bounded retry."""
+    from sqlalchemy.exc import DBAPIError, OperationalError
+
+    if isinstance(exc, OperationalError):
+        return True
+    if isinstance(exc, DBAPIError):
+        if getattr(exc, "connection_invalidated", False):
+            return True
+        orig = getattr(exc, "orig", None)
+        sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        if sqlstate in _TRANSIENT_SQLSTATES:
+            return True
+        orig_name = type(orig).__name__ if orig is not None else ""
+        if orig_name in {
+            "DeadlockDetectedError",
+            "SerializationError",
+            "ConnectionDoesNotExistError",
+            "InterfaceError",
+        }:
+            return True
+    return False
+
+
+async def with_db_retry(
+    operation: Any,
+    *,
+    max_attempts: int = 3,
+    base_delay: float = 0.05,
+    max_delay: float = 1.0,
+) -> Any:
+    """Execute an async DB operation with bounded jittered exponential backoff on transient errors."""
+    import random
+
+    last_exc: BaseException | None = None
+    for attempt in range(max_attempts):
+        try:
+            return await operation()
+        except Exception as exc:
+            last_exc = exc
+            if attempt >= max_attempts - 1 or not is_transient_db_error(exc):
+                raise
+            cap = min(max_delay, base_delay * (2**attempt))
+            delay = random.uniform(0.0, cap)
+            logger.warning(
+                "Transient database error; retrying",
+                attempt=attempt + 1,
+                max_attempts=max_attempts,
+                delay_s=round(delay, 3),
+                error=str(exc),
+            )
+            await asyncio.sleep(delay)
+    if last_exc is not None:
+        raise last_exc

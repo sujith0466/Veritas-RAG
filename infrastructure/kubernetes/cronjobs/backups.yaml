@@ -29,7 +29,7 @@ spec:
             command:
             - /bin/sh
             - -c
-            - "pg_dump -h raguard-postgres -U raguard raguard_db > /backup/db_$(date +%Y%m%d).sql"
+            - "pg_dump --clean --if-exists -h raguard-postgres -U raguard raguard_db > /backup/db_$(date +%Y%m%d).sql"
             volumeMounts:
             - name: backup-storage
               mountPath: /backup
@@ -62,15 +62,35 @@ spec:
           - name: mc-mirror
             image: minio/mc:latest
             env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: veritas-rag-secrets
+                  key: MINIO_ROOT_USER
             - name: MINIO_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: veritas-rag-secrets
                   key: MINIO_ROOT_PASSWORD
+            - name: BACKUP_S3_ENDPOINT
+              valueFrom:
+                secretKeyRef:
+                  name: veritas-rag-secrets
+                  key: BACKUP_S3_ENDPOINT
+            - name: BACKUP_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: veritas-rag-secrets
+                  key: BACKUP_S3_ACCESS_KEY
+            - name: BACKUP_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: veritas-rag-secrets
+                  key: BACKUP_S3_SECRET_KEY
             command:
             - /bin/sh
             - -c
-            - 'mc alias set local http://raguard-minio:9000 admin "$MINIO_ROOT_PASSWORD" && mc mirror local/data s3/backup'
+            - 'set -eu; mc alias set local http://raguard-minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; mc alias set s3 "$BACKUP_S3_ENDPOINT" "$BACKUP_S3_ACCESS_KEY" "$BACKUP_S3_SECRET_KEY"; mc mirror --overwrite "local/${MINIO_BUCKET_NAME:-raguard-docs}" "s3/${BACKUP_BUCKET_NAME:-veritas-rag-backups}/minio"'
           restartPolicy: OnFailure
 ---
 apiVersion: batch/v1
@@ -98,5 +118,17 @@ spec:
             command:
             - /bin/sh
             - -c
-            - "curl -X POST http://raguard-qdrant:6333/collections/knowledge/snapshots"
+            - |
+              set -eu
+              COLLECTIONS=$(curl -fsS http://raguard-qdrant:6333/collections | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+              for col in $COLLECTIONS; do
+                curl -fsS -X POST "http://raguard-qdrant:6333/collections/${col}/snapshots" -o "/backup/qdrant_${col}_$(date +%Y%m%d).json"
+              done
+            volumeMounts:
+            - name: qdrant-backup-storage
+              mountPath: /backup
           restartPolicy: OnFailure
+          volumes:
+          - name: qdrant-backup-storage
+            persistentVolumeClaim:
+              claimName: qdrant-backup-pvc

@@ -45,7 +45,7 @@ def run_migrations_offline() -> None:
     script output.
     """
     settings = get_settings().database
-    url = settings.url
+    url = settings.alembic_url or settings.url
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -83,7 +83,7 @@ async def run_async_migrations() -> None:
     """
     settings = get_settings().database
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.url
+    configuration["sqlalchemy.url"] = settings.alembic_url or settings.url
 
     connectable = async_engine_from_config(
         configuration,

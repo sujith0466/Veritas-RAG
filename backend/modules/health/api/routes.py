@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.database.engine import get_db_session
+from backend.core.dependencies.database import get_db
 from backend.modules.health.repositories.health_repository import HealthRepository
 from backend.modules.health.schemas.health_dto import HealthReportDTO
 from backend.modules.health.tasks.health_tasks import HealthAnalysisTask
@@ -16,7 +16,7 @@ class AnalysisRequestDTO(BaseModel):
 
 
 def get_health_task(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db),
 ) -> HealthAnalysisTask:
     repo = HealthRepository(session)
     return HealthAnalysisTask(repo)

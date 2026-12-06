@@ -716,16 +716,43 @@ class ChatOrchestrator:
 
         try:
             llm_invoked = True
-            iterator = self.ai_wrapper_service.stream_request(req, uuid.UUID(user_id), correlation_id).__aiter__()
+            stream_queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
 
-            while True:
+            async def _pump_stream() -> None:
                 try:
-                    # Heartbeat handling (F8.4)
-                    timeout = 25.0 if settings.features.enable_sse_heartbeat else None
-                    if timeout:
-                        chunk = await asyncio.wait_for(iterator.__anext__(), timeout=timeout)
-                    else:
-                        chunk = await iterator.__anext__()
+                    async for item in self.ai_wrapper_service.stream_request(
+                        req, uuid.UUID(user_id), correlation_id
+                    ):
+                        await stream_queue.put(("chunk", item))
+                    await stream_queue.put(("done", None))
+                except asyncio.CancelledError:
+                    raise
+                except Exception as pump_exc:
+                    await stream_queue.put(("error", pump_exc))
+
+            pump_task = asyncio.create_task(_pump_stream())
+            try:
+                while True:
+                    # Heartbeat handling (F8.4): timeout only cancels queue.get(),
+                    # preserving the upstream async generator state.
+                    try:
+                        timeout = 25.0 if settings.features.enable_sse_heartbeat else None
+                        if timeout:
+                            kind, payload_item = await asyncio.wait_for(
+                                stream_queue.get(), timeout=timeout
+                            )
+                        else:
+                            kind, payload_item = await stream_queue.get()
+                    except TimeoutError:
+                        if settings.features.enable_sse_heartbeat:
+                            yield SSEMessageDTO.heartbeat().to_sse_string()
+                        continue
+
+                    if kind == "done":
+                        break
+                    if kind == "error":
+                        raise payload_item
+                    chunk = payload_item
 
                     if chunk.text_delta:
                         full_assistant_text += chunk.text_delta
@@ -821,13 +848,13 @@ class ChatOrchestrator:
                             data="{}"
                         )
                         yield dto_done.to_sse_string()
-
-                except TimeoutError:
-                    if settings.features.enable_sse_heartbeat:
-                        yield SSEMessageDTO.heartbeat().to_sse_string()
-                    continue
-                except StopAsyncIteration:
-                    break
+            finally:
+                if not pump_task.done():
+                    pump_task.cancel()
+                    try:
+                        await pump_task
+                    except (asyncio.CancelledError, Exception):
+                        pass
 
         except (asyncio.CancelledError, GeneratorExit):
             # F8.6 Graceful Cancellation & Partial Persistence

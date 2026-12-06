@@ -369,27 +369,36 @@ class PasswordResetService:
 
         # Enforce rate limits on email_hash (Oracle Elimination)
         if self.redis:
-            cooldown_key = f"auth:recovery:cooldown:{email_hash}"
-            if await self.redis.get(cooldown_key):
-                logger.warning("Recovery code requested too frequently", email_hash=email_hash)
-                raise HTTPException(
-                    status_code=429,
-                    detail="Please wait before requesting another verification code.",
-                )
+            from redis.exceptions import RedisError
 
-            velocity_key = f"auth:recovery:requests:{email_hash}"
-            req_count = await self.redis.get(velocity_key)
-            if req_count and int(req_count) >= 3:
-                logger.warning("Recovery code velocity limit exceeded", email_hash=email_hash)
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many recovery requests. Please try again later.",
-                )
+            try:
+                cooldown_key = f"auth:recovery:cooldown:{email_hash}"
+                if await self.redis.get(cooldown_key):
+                    logger.warning("Recovery code requested too frequently", email_hash=email_hash)
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Please wait before requesting another verification code.",
+                    )
 
-            await self.redis.set(cooldown_key, "1", ex=60)
-            await self.redis.incr(velocity_key)
-            if not req_count:
-                await self.redis.expire(velocity_key, 900)
+                velocity_key = f"auth:recovery:requests:{email_hash}"
+                req_count = await self.redis.get(velocity_key)
+                if req_count and int(req_count) >= 3:
+                    logger.warning("Recovery code velocity limit exceeded", email_hash=email_hash)
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Too many recovery requests. Please try again later.",
+                    )
+
+                await self.redis.set(cooldown_key, "1", ex=60)
+                await self.redis.incr(velocity_key)
+                if not req_count:
+                    await self.redis.expire(velocity_key, 900)
+            except RedisError as exc:
+                logger.error("Redis unavailable during recovery code rate limiting", error=str(exc))
+                raise HTTPException(
+                    status_code=503,
+                    detail="Verification service temporarily unavailable. Please try again shortly.",
+                ) from exc
 
         user = await self.user_repo.get_by_email(email_normalized)
 
@@ -706,27 +715,36 @@ class PasswordResetService:
 
         # Rate limiting in Redis
         if self.redis:
-            cooldown_key = f"auth:change_pwd:cooldown:{user.id}"
-            if await self.redis.get(cooldown_key):
-                logger.warning("Security code requested too frequently", user_id=str(user.id))
-                raise HTTPException(
-                    status_code=429,
-                    detail="Please wait before requesting another security code.",
-                )
+            from redis.exceptions import RedisError
 
-            velocity_key = f"auth:change_pwd:requests:{user.id}"
-            req_count = await self.redis.get(velocity_key)
-            if req_count and int(req_count) >= 3:
-                logger.warning("Security code velocity limit exceeded", user_id=str(user.id))
-                raise HTTPException(
-                    status_code=429,
-                    detail="Too many security code requests. Please try again later.",
-                )
+            try:
+                cooldown_key = f"auth:change_pwd:cooldown:{user.id}"
+                if await self.redis.get(cooldown_key):
+                    logger.warning("Security code requested too frequently", user_id=str(user.id))
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Please wait before requesting another security code.",
+                    )
 
-            await self.redis.set(cooldown_key, "1", ex=60)
-            await self.redis.incr(velocity_key)
-            if not req_count:
-                await self.redis.expire(velocity_key, 900)
+                velocity_key = f"auth:change_pwd:requests:{user.id}"
+                req_count = await self.redis.get(velocity_key)
+                if req_count and int(req_count) >= 3:
+                    logger.warning("Security code velocity limit exceeded", user_id=str(user.id))
+                    raise HTTPException(
+                        status_code=429,
+                        detail="Too many security code requests. Please try again later.",
+                    )
+
+                await self.redis.set(cooldown_key, "1", ex=60)
+                await self.redis.incr(velocity_key)
+                if not req_count:
+                    await self.redis.expire(velocity_key, 900)
+            except RedisError as exc:
+                logger.error("Redis unavailable during security code rate limiting", error=str(exc))
+                raise HTTPException(
+                    status_code=503,
+                    detail="Verification service temporarily unavailable. Please try again shortly.",
+                ) from exc
 
         # Invalidate existing active OTPs for this user with channel AUTH_CHANGE_PASSWORD
         stmt_invalidate = (

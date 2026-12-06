@@ -69,9 +69,9 @@ psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -c \
     "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$PGDATABASE' AND pid <> pg_backend_pid();" \
     > /dev/null 2>&1 || true
 
-# 5. Restore database from dump
+# 5. Restore database from dump (fail fast on SQL errors; supports clean dumps)
 echo "[*] Restoring database schema and data..."
-if ! psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -f "$BACKUP_FILE" > /dev/null 2>&1; then
+if ! psql -v ON_ERROR_STOP=1 -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d "$PGDATABASE" -f "$BACKUP_FILE" > /dev/null 2>&1; then
     echo "[-] ERROR: psql restore command encountered errors." >&2
     exit 3
 fi

@@ -5,7 +5,7 @@ from celery import shared_task
 from qdrant_client.http.models import PointStruct
 from sqlalchemy import select
 
-from backend.core.database import get_db_session
+from backend.database.engine import get_session_factory
 from backend.document.models import Document, DocumentVersion
 from backend.modules.chunking.models import DocumentChunk
 from backend.modules.knowledge_base.models.reindex_job import VectorReindexJob
@@ -13,7 +13,7 @@ from backend.vector_db.client import get_qdrant_client
 
 
 async def _process_reindex_job_async(job_id: UUID) -> None:
-    async with get_db_session() as session:
+    async with get_session_factory()() as session:
         stmt = select(VectorReindexJob).where(VectorReindexJob.id == job_id)
         res = await session.execute(stmt)
         job = res.scalars().first()

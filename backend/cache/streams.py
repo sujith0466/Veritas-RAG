@@ -67,15 +67,18 @@ class StreamManager:
         if not result:
             return parsed_messages
 
-        # result format: [[b'stream_name', [(b'message_id', {b'key': b'value'})]]]
+        # result format: [[stream_name, [(message_id, {key: value})]]] (str when decode_responses=True)
+        def _to_str(val: str | bytes) -> str:
+            return val.decode("utf-8") if isinstance(val, bytes) else val
+
         for stream_data in result:
-            if stream_data[0].decode("utf-8") == stream_key:
+            if _to_str(stream_data[0]) == stream_key:
                 messages = stream_data[1]
                 for msg_id, raw_payload in messages:
                     decoded_payload = {
-                        k.decode("utf-8"): CacheSerializer.deserialize(v)
+                        _to_str(k): CacheSerializer.deserialize(v)
                         for k, v in raw_payload.items()
                     }
-                    parsed_messages.append((msg_id.decode("utf-8"), decoded_payload))
+                    parsed_messages.append((_to_str(msg_id), decoded_payload))
 
         return parsed_messages

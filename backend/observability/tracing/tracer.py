@@ -146,14 +146,6 @@ def shutdown_tracer() -> None:
         logger.warning("Error during OpenTelemetry tracer provider shutdown", error=str(exc))
 
 
-def get_tracer() -> Any:
-    """Return the global OpenTelemetry tracer instance from the active provider."""
-    if not OTEL_AVAILABLE or trace is None:
-        return None
-    provider = trace.get_tracer_provider()
-    return provider.get_tracer("raguard-ai")
-
-
 def auto_instrument_app(app: Any) -> None:
     """Safely apply FastAPI auto-instrumentation without crashing on error."""
     if not OTEL_AVAILABLE:
@@ -198,6 +190,15 @@ def auto_instrument_clients() -> None:
         CeleryInstrumentor().instrument()
     except Exception as exc:
         logger.debug("Celery auto-instrumentation skipped", error=str(exc))
+
+    # SQLAlchemy
+    try:
+        from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
+        from backend.database.engine import get_engine
+
+        SQLAlchemyInstrumentor().instrument(engine=get_engine().sync_engine)
+    except Exception as exc:
+        logger.debug("SQLAlchemy auto-instrumentation skipped", error=str(exc))
 
 
 def get_tracer() -> Any:

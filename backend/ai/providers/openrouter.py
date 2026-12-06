@@ -111,8 +111,9 @@ class OpenRouterProvider(LLMProvider):
         client_to_close: httpx.AsyncClient | None = None
         client = self._http_client
         if client is None:
-            client_to_close = httpx.AsyncClient(timeout=self._settings.request_timeout)
-            client = client_to_close
+            if not hasattr(self, "_shared_http_client") or self._shared_http_client is None or self._shared_http_client.is_closed:
+                self._shared_http_client = httpx.AsyncClient(timeout=self._settings.request_timeout)
+            client = self._shared_http_client
 
         errors: list[dict[str, Any]] = []
 
@@ -207,8 +208,9 @@ class OpenRouterProvider(LLMProvider):
         client_to_close: httpx.AsyncClient | None = None
         client = self._http_client
         if client is None:
-            client_to_close = httpx.AsyncClient(timeout=self._settings.request_timeout)
-            client = client_to_close
+            if not hasattr(self, "_shared_http_client") or self._shared_http_client is None or self._shared_http_client.is_closed:
+                self._shared_http_client = httpx.AsyncClient(timeout=self._settings.request_timeout)
+            client = self._shared_http_client
 
         errors: list[dict[str, Any]] = []
 

@@ -104,6 +104,7 @@ class RetrievalOrchestrator:
                 except Exception:
                     active_embedder = self.embedding_provider
 
+            emb_start = time.perf_counter()
             if hasattr(active_embedder, "embed_query"):
                 query_vector = await active_embedder.embed_query(query)
             elif hasattr(active_embedder, "vectorize_batch"):
@@ -113,6 +114,12 @@ class RetrievalOrchestrator:
                 raise ValueError(
                     "Incompatible embedding provider passed to orchestrator."
                 )
+            try:
+                from backend.observability.metrics.prometheus import record_stage_duration
+
+                record_stage_duration("query_embedding", time.perf_counter() - emb_start)
+            except Exception:
+                pass
 
             # P0-3A: Build filter conditions with immutable tenant_id.
             # Never allow caller-supplied filters to overwrite tenant_id or inject collection_name.
@@ -361,7 +368,7 @@ class RetrievalOrchestrator:
                 )
                 try:
                     from backend.observability.metrics.prometheus import RETRIEVAL_VALIDATION_ERRORS_TOTAL
-                    RETRIEVAL_VALIDATION_ERRORS_TOTAL.labels(tenant_id=tenant_id, stage="validate_active_candidates").inc()
+                    RETRIEVAL_VALIDATION_ERRORS_TOTAL.labels(stage="validate_active_candidates").inc()
                 except Exception:
                     pass
                 return [], ([] if dense_candidates is not None else None), ([] if sparse_candidates is not None else None)
@@ -411,7 +418,7 @@ class RetrievalOrchestrator:
                 )
                 try:
                     from backend.observability.metrics.prometheus import RETRIEVAL_VALIDATION_ERRORS_TOTAL
-                    RETRIEVAL_VALIDATION_ERRORS_TOTAL.labels(tenant_id=tenant_id, stage="filter_active_ready_document_ids").inc()
+                    RETRIEVAL_VALIDATION_ERRORS_TOTAL.labels(stage="filter_active_ready_document_ids").inc()
                 except Exception:
                     pass
                 return [], ([] if dense_candidates is not None else None), ([] if sparse_candidates is not None else None)
@@ -535,9 +542,30 @@ class RetrievalOrchestrator:
                 filters=active_filters,
             )
 
-            (dense_candidates, dense_ms), (sparse_candidates, sparse_ms) = (
-                await asyncio.gather(dense_task, sparse_task)
+            dense_res, sparse_res = await asyncio.gather(
+                dense_task, sparse_task, return_exceptions=True
             )
+            if isinstance(dense_res, BaseException):
+                if isinstance(sparse_res, BaseException):
+                    raise dense_res
+                logger.warning(
+                    "Dense retrieval failed; degrading gracefully to BM25 sparse-only",
+                    error=str(dense_res),
+                    tenant_id=tenant_id,
+                )
+                dense_candidates, dense_ms = [], 0.0
+            else:
+                dense_candidates, dense_ms = dense_res
+
+            if isinstance(sparse_res, BaseException):
+                logger.warning(
+                    "Sparse retrieval failed; continuing with dense-only",
+                    error=str(sparse_res),
+                    tenant_id=tenant_id,
+                )
+                sparse_candidates, sparse_ms = [], 0.0
+            else:
+                sparse_candidates, sparse_ms = sparse_res
 
             # Stage 2: RRF Rank Fusion, Fail-Closed Validation, & Near-Duplicate Deduplication (`FusionEngine`)
             rrf_start = time.perf_counter()
@@ -547,24 +575,44 @@ class RetrievalOrchestrator:
 
             # Stage 2.5: Authoritative candidate validation against PostgreSQL state (`RET-002`) before dedup
             merged, _, _ = await self._validate_candidates_fail_closed(merged, tenant_id)
-            deduped = FusionEngine.deduplicate_candidates(
-                merged, similarity_threshold=options.dedup_similarity_threshold
+            deduped = (
+                FusionEngine.deduplicate_candidates(
+                    merged, similarity_threshold=options.dedup_similarity_threshold
+                )
+                if merged
+                else []
             )
             rrf_ms = (time.perf_counter() - rrf_start) * 1000.0
 
             # Stage 3: Cross-Encoder Reranking (`bounded by rerank_candidate_cap <= 30 per ADR-M4-002`)
             rerank_start = time.perf_counter()
             rerank_input = deduped[: self._get_rerank_candidate_cap()]
-            final_evidence = await self.reranker_provider.rerank(
-                query=query_clean,
-                candidates=rerank_input,
-                top_k=options.top_k,
-            )
-
-            # Centralized Provider-Independent Score Normalization Layer
-            self._normalize_rerank_scores(final_evidence)
+            try:
+                final_evidence = await self.reranker_provider.rerank(
+                    query=query_clean,
+                    candidates=rerank_input,
+                    top_k=options.top_k,
+                )
+                # Centralized Provider-Independent Score Normalization Layer
+                self._normalize_rerank_scores(final_evidence)
+            except Exception as rerank_exc:
+                logger.warning(
+                    "Reranker failed; degrading gracefully to RRF-ranked candidates",
+                    error=str(rerank_exc),
+                    tenant_id=tenant_id,
+                )
+                final_evidence = rerank_input[: options.top_k]
 
             rerank_ms = (time.perf_counter() - rerank_start) * 1000.0
+            try:
+                from backend.observability.metrics.prometheus import record_stage_duration
+
+                record_stage_duration("dense_search", dense_ms / 1000.0)
+                record_stage_duration("sparse_search", sparse_ms / 1000.0)
+                record_stage_duration("rrf_fusion", rrf_ms / 1000.0)
+                record_stage_duration("rerank", rerank_ms / 1000.0)
+            except Exception:
+                pass
 
             total_ms = (time.perf_counter() - total_start) * 1000.0
             stage_latencies = RetrievalStageBreakdownDTO(

@@ -98,7 +98,7 @@ ERRORS_TOTAL = Counter(
 RETRIEVAL_VALIDATION_ERRORS_TOTAL = Counter(
     "raguard_retrieval_validation_errors_total",
     "Total failures encountered during authoritative candidate validation against database state.",
-    ["tenant_id", "stage"],
+    ["stage"],
 )
 
 RATE_LIMIT_REDIS_FAILURES_TOTAL = Counter(
@@ -609,6 +609,31 @@ def record_celery_task(task_name: str, status: str, duration_seconds: float | No
     CELERY_TASKS_TOTAL.labels(task_name=task_name, status=status).inc()
     if duration_seconds is not None:
         CELERY_TASK_DURATION_SECONDS.labels(task_name=task_name).observe(duration_seconds)
+
+
+# ── 15. Database & Redis Latency Metrics ──────────────────────────────────────
+
+DB_QUERY_DURATION_SECONDS = Histogram(
+    "raguard_db_query_duration_seconds",
+    "PostgreSQL query execution duration in seconds.",
+    ["operation"],
+    buckets=[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0],
+)
+
+REDIS_COMMAND_DURATION_SECONDS = Histogram(
+    "raguard_redis_command_duration_seconds",
+    "Redis command execution duration in seconds.",
+    ["command"],
+    buckets=[0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.5],
+)
+
+
+def record_db_query_duration(operation: str, duration_seconds: float) -> None:
+    DB_QUERY_DURATION_SECONDS.labels(operation=operation).observe(duration_seconds)
+
+
+def record_redis_command_duration(command: str, duration_seconds: float) -> None:
+    REDIS_COMMAND_DURATION_SECONDS.labels(command=command).observe(duration_seconds)
 
 
 def get_metrics_output() -> bytes:

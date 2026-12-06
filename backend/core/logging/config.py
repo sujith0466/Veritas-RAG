@@ -84,8 +84,7 @@ def configure_logging(log_level: str = "INFO", log_format: str = "console") -> N
     structlog.configure(
         processors=[
             *shared_processors,
-            structlog.processors.format_exc_info,
-            renderer,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
         ],
         wrapper_class=structlog.make_filtering_bound_logger(
             getattr(logging, log_level.upper(), logging.INFO)
@@ -95,13 +94,21 @@ def configure_logging(log_level: str = "INFO", log_format: str = "console") -> N
         cache_logger_on_first_use=True,
     )
 
-    # ── Redirect stdlib logging to structlog ───────────────────────────────────
-    logging.basicConfig(
-        format="%(message)s",
-        level=getattr(logging, log_level.upper(), logging.INFO),
-        stream=sys.stdout,
-        force=True,
+    # ── Redirect ALL stdlib logging through structlog ProcessorFormatter (JSON + mask_pii) ──
+    formatter = structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=shared_processors,
+        processors=[
+            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
+            structlog.processors.format_exc_info,
+            renderer,
+        ],
     )
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(formatter)
+    root_logger = logging.getLogger()
+    root_logger.handlers.clear()
+    root_logger.addHandler(handler)
+    root_logger.setLevel(getattr(logging, log_level.upper(), logging.INFO))
     # Suppress noisy third-party loggers
     for noisy_logger in ("uvicorn.access", "sqlalchemy.engine", "celery"):
         logging.getLogger(noisy_logger).setLevel(logging.WARNING)

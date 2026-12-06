@@ -23,6 +23,11 @@ from backend.core.exceptions.auth import (
 
 logger = structlog.get_logger(__name__)
 
+
+class TokenStoreUnavailableError(AuthenticationException):
+    """Raised when the Redis token revocation store is unreachable in non-test envs."""
+
+
 class JWTService:
     """Handles native JWT generation, validation, and Redis blocklisting."""
 
@@ -286,30 +291,37 @@ class JWTService:
                 raise InvalidTokenException("Token lacks required 'jti' claim")
 
             # Check Redis Blocklist (F2.4) — fail closed in non-test environments
+            env_val = (os.getenv("APP_ENVIRONMENT") or os.getenv("ENVIRONMENT") or "development").strip().lower()
             if not self.redis:
-                env_val = (os.getenv("APP_ENVIRONMENT") or os.getenv("ENVIRONMENT") or "development").strip().lower()
                 if env_val not in ("test", "testing"):
                     logger.error("Redis revocation store unavailable; failing closed")
-                    raise AuthenticationException("Token revocation store unavailable")
+                    raise TokenStoreUnavailableError("Token revocation store unavailable")
             else:
-                is_blocked = await self.redis.get(f"auth:blocklist:{jti}")
-                if is_blocked:
-                    logger.warning("Revoked token usage", jti=jti)
-                    raise InvalidTokenException("Token has been revoked")
+                from redis.exceptions import RedisError
 
-                # Check user-level session invalidation (Deactivation / Full Revocation)
-                user_invalid_before = await self.redis.get(f"auth:user:{sub}:invalid_before")
-                if user_invalid_before and int(raw_claims.get("iat", 0)) < int(user_invalid_before):
-                    logger.warning("Revoked token usage (user deactivation)", sub=sub)
-                    raise InvalidTokenException("Token revoked due to account status change")
+                try:
+                    is_blocked = await self.redis.get(f"auth:blocklist:{jti}")
+                    if is_blocked:
+                        logger.warning("Revoked token usage", jti=jti)
+                        raise InvalidTokenException("Token has been revoked")
 
-                # Check workspace-level session invalidation (F4.5, F4.6)
-                effective_ws = workspace_id or raw_claims.get("tenant_id")
-                if effective_ws:
-                    invalid_before = await self.redis.get(f"auth:user:{sub}:workspace:{effective_ws}:invalid_before")
-                    if invalid_before and int(raw_claims.get("iat", 0)) < int(invalid_before):
-                        logger.warning("Revoked token usage (workspace permissions changed)", sub=sub, workspace=effective_ws)
-                        raise InvalidTokenException("Token revoked due to workspace permission changes")
+                    # Check user-level session invalidation (Deactivation / Full Revocation)
+                    user_invalid_before = await self.redis.get(f"auth:user:{sub}:invalid_before")
+                    if user_invalid_before and int(raw_claims.get("iat", 0)) < int(user_invalid_before):
+                        logger.warning("Revoked token usage (user deactivation)", sub=sub)
+                        raise InvalidTokenException("Token revoked due to account status change")
+
+                    # Check workspace-level session invalidation (F4.5, F4.6)
+                    effective_ws = workspace_id or raw_claims.get("tenant_id")
+                    if effective_ws:
+                        invalid_before = await self.redis.get(f"auth:user:{sub}:workspace:{effective_ws}:invalid_before")
+                        if invalid_before and int(raw_claims.get("iat", 0)) < int(invalid_before):
+                            logger.warning("Revoked token usage (workspace permissions changed)", sub=sub, workspace=effective_ws)
+                            raise InvalidTokenException("Token revoked due to workspace permission changes")
+                except RedisError as exc:
+                    if env_val not in ("test", "testing"):
+                        logger.error("Redis revocation lookup failed; returning 503 fail-closed", error=str(exc))
+                        raise TokenStoreUnavailableError("Token revocation store temporarily unavailable") from exc
 
             return TokenPayload(
                 sub=sub,

@@ -1,15 +1,17 @@
 """Observability middleware for HTTP request metrics and distributed tracing.
 
-Tracks request timing, active request gauges, status code counts, and wraps
-each request in an OpenTelemetry span with correlation ID propagation.
+Implemented as a pure ASGI middleware so that:
+1. Route templates are resolved cleanly without unbounded raw-path cardinality.
+2. OpenTelemetry spans and HTTP duration histograms cover the full lifetime of
+   streaming responses (e.g., SSE) rather than closing when headers are sent.
 """
 
+from contextlib import nullcontext
 import time
+from typing import Any
 
-from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
-from starlette.requests import Request
-from starlette.responses import Response
-from starlette.types import ASGIApp
+from starlette.routing import Match
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 import structlog
 
 from backend.observability.metrics import (
@@ -22,67 +24,115 @@ from backend.observability.tracing.propagation import extract_trace_context
 
 logger = structlog.get_logger(__name__)
 
+_SKIP_PATHS = frozenset(
+    {
+        "/metrics",
+        "/api/v1/metrics",
+        "/health",
+        "/health/live",
+        "/health/ready",
+        "/health/startup",
+        "/ready",
+    }
+)
 
-class ObservabilityMiddleware(BaseHTTPMiddleware):
-    """Middleware for automated Prometheus metrics and OpenTelemetry tracing."""
+
+def _resolve_route_template(scope: Scope) -> str:
+    """Resolve the parameterized FastAPI/Starlette route path to bound metric cardinality."""
+    route = scope.get("route")
+    if route is not None and hasattr(route, "path"):
+        return str(route.path)
+
+    app = scope.get("app")
+    router = getattr(app, "router", None) if app is not None else None
+    routes = getattr(router, "routes", None) if router is not None else None
+    if routes:
+        for candidate in routes:
+            try:
+                match, _ = candidate.matches(scope)
+                if match == Match.FULL and hasattr(candidate, "path"):
+                    return str(candidate.path)
+            except Exception:
+                continue
+
+    return "/__unmatched__"
+
+
+def _extract_headers(scope: Scope) -> dict[str, str]:
+    """Decode ASGI raw headers into a case-preserving dict for trace extraction."""
+    headers: dict[str, str] = {}
+    for raw_name, raw_value in scope.get("headers", ()):
+        try:
+            headers[raw_name.decode("latin-1")] = raw_value.decode("latin-1")
+        except Exception:
+            continue
+    return headers
+
+
+class ObservabilityMiddleware:
+    """Pure ASGI middleware for Prometheus metrics and OpenTelemetry tracing."""
 
     def __init__(self, app: ASGIApp) -> None:
-        super().__init__(app)
+        self.app = app
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
-        method = request.method
-        # Extract normalized path to avoid metric cardinality explosion on dynamic IDs
-        endpoint = request.url.path
-        if (
-            hasattr(request, "route")
-            and request.route
-            and hasattr(request.route, "path")
-        ):
-            endpoint = request.route.path
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
 
-        # Ignore metrics and health endpoints from skewing stats if desired
-        if endpoint in ("/metrics", "/api/v1/metrics", "/health", "/health/live", "/health/ready", "/health/startup"):
-            return await call_next(request)
+        raw_path = scope.get("path", "")
+        if raw_path in _SKIP_PATHS:
+            await self.app(scope, receive, send)
+            return
 
-        correlation_id = getattr(request.state, "correlation_id", "unknown")
+        method = scope.get("method", "GET")
+        endpoint = _resolve_route_template(scope)
+        state = scope.get("state") or {}
+        correlation_id = state.get("correlation_id", "unknown")
+
         tracer = get_tracer()
-        parent_ctx = extract_trace_context(dict(request.headers))
+        parent_ctx = extract_trace_context(_extract_headers(scope))
 
         HTTP_REQUESTS_ACTIVE.labels(method=method, endpoint=endpoint).inc()
         start_time = time.perf_counter()
         status_code = 500
+        span_cm: Any = (
+            tracer.start_as_current_span(f"{method} {endpoint}", context=parent_ctx)
+            if tracer is not None and hasattr(tracer, "start_as_current_span")
+            else nullcontext(None)
+        )
 
         try:
-            if tracer is not None and hasattr(tracer, "start_as_current_span"):
-                with tracer.start_as_current_span(
-                    f"{method} {endpoint}", context=parent_ctx
-                ) as span:
+            with span_cm as span:
+                trace_id_hex: str | None = None
+                if span is not None:
                     span.set_attribute("http.method", method)
                     span.set_attribute("http.target", endpoint)
                     span.set_attribute("correlation_id", str(correlation_id))
-
                     ctx = span.get_span_context() if hasattr(span, "get_span_context") else None
-                    trace_id_hex = format(ctx.trace_id, "032x") if ctx and ctx.trace_id else None
+                    if ctx and getattr(ctx, "trace_id", 0):
+                        trace_id_hex = format(ctx.trace_id, "032x")
 
-                    try:
-                        response = await call_next(request)
-                        status_code = response.status_code
-                        span.set_attribute("http.status_code", status_code)
+                async def send_wrapper(message: Message) -> None:
+                    nonlocal status_code
+                    if message["type"] == "http.response.start":
+                        status_code = int(message.get("status", 500))
+                        if span is not None:
+                            span.set_attribute("http.status_code", status_code)
                         if trace_id_hex:
-                            response.headers["X-Trace-ID"] = trace_id_hex
-                        return response
-                    except Exception as exc:
-                        status_code = 500
-                        if hasattr(span, "record_exception"):
-                            span.record_exception(exc)
-                        record_error_metric("SYS_500", "http_middleware")
-                        raise
-            else:
-                response = await call_next(request)
-                status_code = response.status_code
-                return response
+                            headers = list(message.get("headers", []))
+                            headers.append((b"x-trace-id", trace_id_hex.encode("ascii")))
+                            message = {**message, "headers": headers}
+                    await send(message)
+
+                try:
+                    await self.app(scope, receive, send_wrapper)
+                except Exception as exc:
+                    status_code = 500
+                    if span is not None and hasattr(span, "record_exception"):
+                        span.record_exception(exc)
+                    record_error_metric("SYS_500", "http_middleware")
+                    raise
         finally:
             duration = time.perf_counter() - start_time
             HTTP_REQUESTS_ACTIVE.labels(method=method, endpoint=endpoint).dec()

@@ -14,6 +14,10 @@ _OPENROUTER_KEY_RE = re.compile(r"\bsk-or-v1-[a-f0-9]{64}\b", re.IGNORECASE)
 _OPENAI_KEY_RE = re.compile(r"\bsk-(?:proj-)?[a-zA-Z0-9_\-]{20,}\b")
 _GEMINI_KEY_RE = re.compile(r"\bAIza[0-9A-Za-z\-_]{20,}\b")
 _BEARER_TOKEN_RE = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=\-]{20,}\b", re.IGNORECASE)
+_DSN_CREDENTIAL_RE = re.compile(
+    r"((?:postgres(?:ql)?(?:\+\w+)?|redis|rediss|amqp|amqps|mysql(?:\+\w+)?|mongodb(?:\+srv)?)://[^:\s/]+:)([^@\s]+)(@)",
+    re.IGNORECASE,
+)
 
 # Field names whose entire value must be redacted
 _MASKED_FIELD_NAMES = frozenset(
@@ -47,6 +51,8 @@ def mask_string_value(val: str) -> str:
     if not val:
         return val
 
+    # Mask DSN credentials before email regex so user:pass@host isn't partially matched
+    val = _DSN_CREDENTIAL_RE.sub(r"\1[DSN_PASSWORD_MASKED]\3", val)
     # Mask JWTs
     val = _JWT_RE.sub("[JWT_MASKED]", val)
     # Mask API Keys

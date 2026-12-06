@@ -60,6 +60,8 @@ def create_celery_app() -> Celery:
         # Task behaviour
         task_acks_late=True,
         task_reject_on_worker_lost=True,
+        broker_connection_retry_on_startup=True,
+        broker_transport_options={"visibility_timeout": 1800},
         # Result expiry: 24 hours
         result_expires=86_400,
         # Rate limiting (unset globally to avoid throttling internal pipeline stages)
@@ -178,10 +180,30 @@ import structlog
 logger = structlog.get_logger(__name__)
 
 
+_task_start_times: dict[str, float] = {}
+_task_otel_tokens: dict[str, object] = {}
+
+
 @worker_process_init.connect
 def init_worker(**kwargs):
+    from backend.core.config import get_settings
+    from backend.core.logging.config import configure_logging
     from backend.modules.retrieval.events.handlers import register_retrieval_event_handlers
+    from backend.observability.tracing.tracer import auto_instrument_clients, init_tracer
     from backend.tasks.listeners import register_pipeline_listeners
+
+    settings = get_settings()
+    configure_logging(
+        log_level=settings.logging.level,
+        log_format=settings.logging.format,
+    )
+    if settings.observability.tracing_enabled:
+        init_tracer(
+            service_name=f"{settings.observability.otel_service_name}-worker",
+            otlp_endpoint=settings.observability.otlp_endpoint,
+            sample_rate=settings.observability.trace_sample_rate,
+        )
+        auto_instrument_clients()
 
     register_pipeline_listeners()
     register_retrieval_event_handlers()
@@ -189,8 +211,14 @@ def init_worker(**kwargs):
 
 @before_task_publish.connect
 def inject_task_trace_context(headers=None, body=None, **kwargs):
-    """Inject active W3C trace context into Celery task headers before publishing."""
+    """Inject active W3C trace context and correlation_id into Celery task headers."""
     if headers is not None:
+        try:
+            ctx_vars = structlog.contextvars.get_contextvars()
+            if "correlation_id" in ctx_vars and "correlation_id" not in headers:
+                headers["correlation_id"] = str(ctx_vars["correlation_id"])
+        except Exception:
+            pass
         try:
             from backend.observability.tracing.propagation import inject_trace_context
 
@@ -201,8 +229,13 @@ def inject_task_trace_context(headers=None, body=None, **kwargs):
 
 @task_prerun.connect
 def extract_task_trace_context(task_id=None, task=None, *args, **kwargs):
-    """Extract W3C trace context, bind task metadata, and establish isolated RLS context."""
+    """Extract W3C trace context, attach OTel span context, bind metadata, and set RLS."""
+    import time
+
     from backend.database.rls import set_rls_context
+
+    if task_id:
+        _task_start_times[str(task_id)] = time.perf_counter()
 
     # Always reset first so retries/worker reuse never inherit stale context
     task_kwargs = kwargs.get("kwargs") or {}
@@ -216,9 +249,13 @@ def extract_task_trace_context(task_id=None, task=None, *args, **kwargs):
     if task and hasattr(task, "request") and task.request:
         headers = getattr(task.request, "headers", None) or {}
         try:
+            from opentelemetry import context as otel_context
+
             from backend.observability.tracing.propagation import extract_trace_context
 
             ctx = extract_trace_context(headers)
+            if ctx is not None and task_id:
+                _task_otel_tokens[str(task_id)] = otel_context.attach(ctx)
         except Exception:
             pass
         correlation_id = headers.get("correlation_id") or task_id or "unknown"
@@ -229,9 +266,33 @@ def extract_task_trace_context(task_id=None, task=None, *args, **kwargs):
 
 
 @task_postrun.connect
-def cleanup_task_trace_context(task_id=None, task=None, **kwargs):
-    """Clean up structlog and RLS contextvars after task finishes."""
+def cleanup_task_trace_context(task_id=None, task=None, state=None, **kwargs):
+    """Record Celery task metrics, detach OTel context, and clear structlog/RLS contextvars."""
+    import time
+
     from backend.database.rls import clear_rls_context
+
+    tid = str(task_id) if task_id else None
+    if tid:
+        start_ts = _task_start_times.pop(tid, None)
+        if start_ts is not None:
+            try:
+                from backend.observability.metrics.prometheus import record_celery_task
+
+                task_name = getattr(task, "name", None) or "unknown"
+                status = (str(state).lower() if state else "success")
+                record_celery_task(task_name, status, max(0.0, time.perf_counter() - start_ts))
+            except Exception:
+                pass
+
+        token = _task_otel_tokens.pop(tid, None)
+        if token is not None:
+            try:
+                from opentelemetry import context as otel_context
+
+                otel_context.detach(token)
+            except Exception:
+                pass
 
     clear_rls_context()
     structlog.contextvars.clear_contextvars()

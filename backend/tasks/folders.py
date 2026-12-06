@@ -60,8 +60,9 @@ async def _cascade_soft_delete_subtree(self, folder_id: str, workspace_id: str, 
 
     try:
         async with SessionLocal() as session:
-            # Re-validate workspace
-            ws = await session.get(Workspace, ws_uuid)
+            # Re-validate workspace in a short read transaction so autobegin is closed
+            async with session.begin():
+                ws = await session.get(Workspace, ws_uuid)
             if not ws or ws.status == WorkspaceStatus.HARD_DELETED:
                 return
 
@@ -153,7 +154,8 @@ async def _cascade_restore_subtree(self, folder_id: str, workspace_id: str, acto
 
     try:
         async with SessionLocal() as session:
-            ws = await session.get(Workspace, ws_uuid)
+            async with session.begin():
+                ws = await session.get(Workspace, ws_uuid)
             if not ws or ws.status == WorkspaceStatus.HARD_DELETED:
                 return
             if ws.status == WorkspaceStatus.SUSPENDED:
@@ -236,7 +238,8 @@ async def _cascade_move_subtree(self, source_id: str, workspace_id: str, old_pat
 
     try:
         async with SessionLocal() as session:
-            ws = await session.get(Workspace, ws_uuid)
+            async with session.begin():
+                ws = await session.get(Workspace, ws_uuid)
             if not ws or ws.status == WorkspaceStatus.HARD_DELETED:
                 return
 
@@ -338,17 +341,17 @@ async def _hard_delete_folder_subtree(self, folder_id: str, workspace_id: str):
 
     try:
         async with SessionLocal() as session:
-            ws = await session.get(Workspace, ws_uuid)
-            if not ws:
-                return
-
-            folder = await session.get(Folder, f_uuid)
-            if not folder or not folder.is_deleted:
-                # Idempotent or restored
-                return
-
-            # Set purging status
             async with session.begin():
+                ws = await session.get(Workspace, ws_uuid)
+                if not ws:
+                    return
+
+                folder = await session.get(Folder, f_uuid)
+                if not folder or not folder.is_deleted:
+                    # Idempotent or restored
+                    return
+
+                # Set purging status
                 folder.purge_status = 'purging'
                 folder.purge_started_at = datetime.now(UTC)
                 folder.purge_worker_task_id = self.request.id

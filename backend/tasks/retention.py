@@ -115,7 +115,8 @@ async def _run_document_retention_sweep() -> dict:
                 await session.commit()
                 summary["documents_soft_deleted"] += len(doc_ids)
 
-                # Phase 2: Delete vectors in Qdrant (best-effort)
+                # Phase 2: Delete vectors in Qdrant (track failures for DLQ)
+                failed_external_docs: set[Any] = set()
                 vector_service = VectorStorageService(session=session)
                 for doc_id in doc_ids:
                     t_id = doc_tenants.get(doc_id, tenant_id)
@@ -126,9 +127,10 @@ async def _run_document_retention_sweep() -> dict:
                         )
                         summary["qdrant_cleaned"] += 1
                     except Exception as q_err:
+                        failed_external_docs.add(doc_id)
                         logger.warning("Retention: Qdrant cleanup failed for doc %s: %s", doc_id, q_err)
 
-                # Phase 3: Delete physical files from object storage (best-effort)
+                # Phase 3: Delete physical files from object storage (track failures for DLQ)
                 for doc_id in doc_ids:
                     t_id = doc_tenants.get(doc_id, tenant_id)
                     try:
@@ -136,14 +138,32 @@ async def _run_document_retention_sweep() -> dict:
                         await storage.delete_prefix(prefix)
                         summary["storage_cleaned"] += 1
                     except Exception as s_err:
+                        failed_external_docs.add(doc_id)
                         logger.warning("Retention: Storage cleanup failed for doc %s: %s", doc_id, s_err)
 
-                # Phase 4: Hard delete document rows in PostgreSQL
-                await session.execute(
-                    delete(Document).where(Document.id.in_(doc_ids))
-                )
-                await session.commit()
-                summary["documents_hard_deleted"] += len(doc_ids)
+                if failed_external_docs:
+                    summary["dlq_queued"] = summary.get("dlq_queued", 0) + len(failed_external_docs)
+                    try:
+                        import json
+                        from backend.cache.client import get_redis_client
+
+                        redis_client = get_redis_client()
+                        for f_doc_id in failed_external_docs:
+                            await redis_client.lpush(
+                                "retention:dlq",
+                                json.dumps({"document_id": str(f_doc_id), "tenant_id": str(doc_tenants.get(f_doc_id, tenant_id))}),
+                            )
+                    except Exception:
+                        pass
+
+                # Phase 4: Hard delete ONLY documents whose external cleanup succeeded
+                clean_doc_ids = [d for d in doc_ids if d not in failed_external_docs]
+                if clean_doc_ids:
+                    await session.execute(
+                        delete(Document).where(Document.id.in_(clean_doc_ids))
+                    )
+                    await session.commit()
+                    summary["documents_hard_deleted"] += len(clean_doc_ids)
 
                 try:
                     from backend.modules.retrieval.api.dependencies import get_sparse_index_manager

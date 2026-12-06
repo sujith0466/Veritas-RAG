@@ -160,6 +160,12 @@ class JobDispatcher:
             job.celery_task_id = str(task.id) if task else None
             job.dispatched_at = now
             job.dispatch_error = None
+            try:
+                from backend.document.metrics.job_metrics import JOB_ENQUEUED_TOTAL
+
+                JOB_ENQUEUED_TOTAL.labels(queue=queue).inc()
+            except Exception:
+                pass
 
             logger.info(
                 "Successfully dispatched processing job to Celery",

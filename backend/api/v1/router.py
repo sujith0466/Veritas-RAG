@@ -3,7 +3,6 @@
 from fastapi import APIRouter
 
 from backend.document.api import router as document_router
-from backend.observability.monitoring import router as metrics_router
 
 from .routes.auth import router as auth_router
 from .routes.health import router as health_router
@@ -15,9 +14,8 @@ api_v1_router = APIRouter()
 from .routes.platform_admin import router as platform_admin_router
 api_v1_router.include_router(platform_admin_router)
 
-# ── Health, Readiness & Prometheus Metrics ─────────────────────────────────────
+# ── Health & Readiness ─────────────────────────────────────────────────────────
 api_v1_router.include_router(health_router)
-api_v1_router.include_router(metrics_router)
 
 
 # ── Authentication & Identity (`/auth`) ─────────────────────────────────────────

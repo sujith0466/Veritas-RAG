@@ -51,11 +51,25 @@ def get_redis_pool() -> ConnectionPool[Any]:
     settings = get_settings()
     url = settings.redis.test_url if settings.is_testing else settings.redis.url
 
+    from redis.asyncio.retry import Retry
+    from redis.backoff import ExponentialBackoff
+    from redis.exceptions import ConnectionError as RedisConnectionError
+    from redis.exceptions import TimeoutError as RedisTimeoutError
+
     logger.info("Initializing Redis connection pool", loop_id=id(loop) if loop else 0)
+    retry_policy = Retry(
+        ExponentialBackoff(cap=float(settings.redis.retry_backoff_max), base=0.1),
+        retries=settings.redis.retry_attempts,
+    )
     pool = ConnectionPool.from_url(
         url,
         max_connections=settings.redis.max_connections,
         socket_timeout=settings.redis.socket_timeout,
+        socket_connect_timeout=min(2.0, float(settings.redis.socket_timeout)),
+        retry_on_timeout=True,
+        retry=retry_policy,
+        retry_on_error=[RedisConnectionError, RedisTimeoutError],
+        health_check_interval=30,
         decode_responses=True,
     )
     if loop is not None:

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.database.engine import get_db_session
+from backend.core.dependencies.database import get_db
 from backend.modules.reflection.repositories.reflection_repository import ReflectionRepository
 from backend.modules.reflection.schemas.reflection_dto import (
     ReflectionRequestDTOv2,
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/reflection/v2", tags=["Reflection"])
 
 
 def get_reflection_engine(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db),
 ) -> ReflectionEngineV2:
     repo = ReflectionRepository(session)
     return ReflectionEngineV2(repo)
@@ -32,7 +32,7 @@ async def evaluate_reflection(
 
 @router.get("/history/{correlation_id}", response_model=list[ReflectionResultDTOv2])
 async def get_reflection_history(
-    correlation_id: str, tenant_id: str, session: AsyncSession = Depends(get_db_session)
+    correlation_id: str, tenant_id: str, session: AsyncSession = Depends(get_db)
 ):
     repo = ReflectionRepository(session)
     logs = await repo.get_logs_by_correlation(correlation_id, tenant_id)

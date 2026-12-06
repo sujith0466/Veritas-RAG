@@ -647,11 +647,15 @@ export function AIChatPage() {
 
     try {
       const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
+      const correlationId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `cid-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
       const doFetch = (authToken: string | null) =>
         fetch(`${baseUrl}/api/v1/chat/sessions/${targetSessionId}/stream`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'X-Correlation-ID': correlationId,
             ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
           },
           body: JSON.stringify({ query: currentQuery }),

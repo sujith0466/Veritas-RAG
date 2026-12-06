@@ -122,20 +122,6 @@ class DocumentService:
             filename=validation_result.sanitized_filename,
         )
 
-        # 4. Save physical binary artifact
-        storage_dto = await self.storage.save_stream(stream, original_key)
-
-        # 5. Persist StorageObject metadata entity
-        storage_obj = StorageObject(
-            provider=storage_dto.provider,
-            bucket_or_container=storage_dto.bucket_or_container,
-            object_key=storage_dto.object_key,
-            file_size_bytes=storage_dto.file_size_bytes,
-            mime_type=validation_result.mime_type,
-            checksum_sha256=storage_dto.checksum_sha256,
-        )
-        storage_obj = await self.storage_repo.create(storage_obj, session)
-
         safe_rel_path = relative_path
         if safe_rel_path is not None:
             safe_rel_path = safe_rel_path.replace("\x00", "").strip()[:1024]
@@ -145,67 +131,89 @@ class DocumentService:
                     message="Invalid relative_path: directory traversal is not permitted.",
                 )
 
-        # 6. Persist Document aggregate root
-        document = Document(
-            id=document_id,
-            tenant_id=tenant_id,
-            owner_user_id=owner_user_id,
-            filename=validation_result.sanitized_filename,
-            original_filename=(validation_result.original_filename or validation_result.sanitized_filename)[:255],
-            relative_path=safe_rel_path,
-            status=DocumentStatus.UPLOADED,
-            word_count=0,
-            page_count=0,
-        )
-        document = await self.doc_repo.create(document, session)
+        # 4. Save physical binary artifact
+        storage_dto = await self.storage.save_stream(stream, original_key)
 
-        # 7. Persist DocumentVersion
-        version = DocumentVersion(
-            document_id=document.id,
-            version_number=version_number,
-            storage_object_id=storage_obj.id,
-            content_hash=storage_dto.checksum_sha256,
-        )
-        version = await self.doc_repo.add_version(version, session)
+        try:
+            # 5. Persist StorageObject metadata entity
+            storage_obj = StorageObject(
+                provider=storage_dto.provider,
+                bucket_or_container=storage_dto.bucket_or_container,
+                object_key=storage_dto.object_key,
+                file_size_bytes=storage_dto.file_size_bytes,
+                mime_type=validation_result.mime_type,
+                checksum_sha256=storage_dto.checksum_sha256,
+            )
+            storage_obj = await self.storage_repo.create(storage_obj, session)
 
-        document.latest_version_id = version.id
-        await session.flush()
+            # 6. Persist Document aggregate root
+            document = Document(
+                id=document_id,
+                tenant_id=tenant_id,
+                owner_user_id=owner_user_id,
+                filename=validation_result.sanitized_filename,
+                original_filename=(validation_result.original_filename or validation_result.sanitized_filename)[:255],
+                relative_path=safe_rel_path,
+                status=DocumentStatus.UPLOADED,
+                word_count=0,
+                page_count=0,
+            )
+            document = await self.doc_repo.create(document, session)
 
-        # 8. Persist ProcessingJob tracking record
-        job = ProcessingJob(
-            document_id=document.id,
-            version_id=version.id,
-            status=DocumentStatus.PENDING,
-            current_step="upload",
-            retry_count=0,
-            max_retries=3,
-        )
-        job = await self.job_repo.create(job, session)
+            # 7. Persist DocumentVersion
+            version = DocumentVersion(
+                document_id=document.id,
+                version_number=version_number,
+                storage_object_id=storage_obj.id,
+                content_hash=storage_dto.checksum_sha256,
+            )
+            version = await self.doc_repo.add_version(version, session)
 
-        # 9. Emit versioned domain event (`DocumentUploaded`)
-        payload = create_domain_event(
-            event_type=EVENT_DOCUMENT_UPLOADED,
-            tenant_id=tenant_id,
-            document_id=document.id,
-            job_id=job.id,
-            data={
-                "filename": document.filename,
-                "file_size_bytes": storage_dto.file_size_bytes,
-                "mime_type": validation_result.mime_type,
-                "checksum_sha256": storage_dto.checksum_sha256,
-            },
-        )
-        event_log = DocumentEventLog(
-            document_id=document.id,
-            job_id=job.id,
-            event_type=EVENT_DOCUMENT_UPLOADED,
-            payload=payload.model_dump(mode="json"),
-            triggered_by="upload_api",
-        )
-        await self.event_repo.append_event(event_log, session)
+            document.latest_version_id = version.id
+            await session.flush()
 
-        # Commit transaction before enqueuing asynchronous Celery task
-        await session.commit()
+            # 8. Persist ProcessingJob tracking record
+            job = ProcessingJob(
+                document_id=document.id,
+                version_id=version.id,
+                status=DocumentStatus.PENDING,
+                current_step="upload",
+                retry_count=0,
+                max_retries=3,
+            )
+            job = await self.job_repo.create(job, session)
+
+            # 9. Emit versioned domain event (`DocumentUploaded`)
+            payload = create_domain_event(
+                event_type=EVENT_DOCUMENT_UPLOADED,
+                tenant_id=tenant_id,
+                document_id=document.id,
+                job_id=job.id,
+                data={
+                    "filename": document.filename,
+                    "file_size_bytes": storage_dto.file_size_bytes,
+                    "mime_type": validation_result.mime_type,
+                    "checksum_sha256": storage_dto.checksum_sha256,
+                },
+            )
+            event_log = DocumentEventLog(
+                document_id=document.id,
+                job_id=job.id,
+                event_type=EVENT_DOCUMENT_UPLOADED,
+                payload=payload.model_dump(mode="json"),
+                triggered_by="upload_api",
+            )
+            await self.event_repo.append_event(event_log, session)
+
+            # Commit transaction before enqueuing asynchronous Celery task
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            try:
+                await self.storage.delete_object(original_key)
+            except Exception:
+                pass
+            raise
 
         # 10. Resilient dispatch of Celery ingestion task
         from backend.document.services.job_dispatcher import JobDispatcher
@@ -690,11 +698,13 @@ class DocumentService:
 
         # Delete physical artifacts from storage prefix (`documents/{tenant_id}/{document_id}`)
         prefix = f"documents/{tenant_id}/{document_id}"
+        cleanup_failures: list[dict[str, str]] = []
         try:
             await self.storage.delete_prefix(prefix)
         except Exception as storage_err:
             import structlog
             structlog.get_logger(__name__).warning("Post-commit storage prefix cleanup failed", prefix=prefix, error=str(storage_err))
+            cleanup_failures.append({"stage": "storage", "prefix": prefix, "error": str(storage_err)})
 
         # Clean up vector points from Qdrant via VectorStorageService
         try:
@@ -708,6 +718,20 @@ class DocumentService:
         except Exception as vec_err:
             import structlog
             structlog.get_logger(__name__).warning("Post-commit Qdrant vector cleanup failed", document_id=str(document_id), error=str(vec_err))
+            cleanup_failures.append({"stage": "qdrant", "document_id": str(document_id), "error": str(vec_err)})
+
+        if cleanup_failures:
+            try:
+                import json
+                from backend.cache.client import get_redis_client
+
+                redis_client = get_redis_client()
+                await redis_client.lpush(
+                    "document:cleanup:dlq",
+                    json.dumps({"tenant_id": tenant_id, "document_id": str(document_id), "failures": cleanup_failures}),
+                )
+            except Exception:
+                pass
 
         # Invalidate BM25 sparse index via domain event
         try:

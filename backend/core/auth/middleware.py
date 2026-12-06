@@ -109,6 +109,12 @@ class JWTAuthenticationMiddleware(BaseHTTPMiddleware):
                     content={"success": False, "error": {"code": "INVALID_TOKEN", "message": str(e)}}
                 )
             except Exception as e:
+                if type(e).__name__ == "TokenStoreUnavailableError":
+                    return JSONResponse(
+                        status_code=503,
+                        headers={"Retry-After": "5"},
+                        content={"success": False, "error": {"code": "SERVICE_UNAVAILABLE", "message": str(e)}},
+                    )
                 logger.error("Unexpected error during JWT validation", error=str(e))
                 return JSONResponse(
                     status_code=401,

@@ -183,6 +183,9 @@ async def generate_grounded(
         max_answer_tokens=request.max_answer_tokens,
         session=session,
     )
+    # Release DB connection before external policy/LLM calls
+    await session.commit()
+    await session.close()
 
     request.query = await _policy_middleware.evaluate_request(
         tenant_id=ws_uuid,
@@ -192,8 +195,10 @@ async def generate_grounded(
 
     answer = _service.generate(request)
 
-    # Post-generation usage accounting
+    # Post-generation usage accounting in a short-lived session
     try:
+        from backend.database.engine import get_session_factory
+
         est_prompt_tokens = max(1, len(request.query.split()) * 2) + sum(
             max(1, len(str(c.get("content", "") if isinstance(c, dict) else "").split()) * 2)
             for c in (request.evidence_chunks or [])
@@ -203,18 +208,20 @@ async def generate_grounded(
         cost_res = pricing_service.calculate_cost("default", "default", est_prompt_tokens, comp_tokens)
 
         governor = QuotaGovernor()
-        await governor.record_token_usage(
-            workspace_id=ws_uuid,
-            tenant_id=str(ws_uuid),
-            prompt_tokens=est_prompt_tokens,
-            completion_tokens=comp_tokens,
-            correlation_id=request.correlation_id,
-            provider="default",
-            model_name="default",
-            total_cost_usd=cost_res.total_cost_usd,
-            user_id=user_id,
-            session=session,
-        )
+        async with get_session_factory()() as post_session:
+            await governor.record_token_usage(
+                workspace_id=ws_uuid,
+                tenant_id=str(ws_uuid),
+                prompt_tokens=est_prompt_tokens,
+                completion_tokens=comp_tokens,
+                correlation_id=request.correlation_id,
+                provider="default",
+                model_name="default",
+                total_cost_usd=cost_res.total_cost_usd,
+                user_id=user_id,
+                session=post_session,
+            )
+            await post_session.commit()
     except Exception as usage_err:
         logger.warning("Failed to record usage for generate_grounded", error=str(usage_err))
 
@@ -238,6 +245,9 @@ async def generate_stream(
         max_answer_tokens=request.max_answer_tokens,
         session=session,
     )
+    # Release DB connection immediately before SSE streaming begins
+    await session.commit()
+    await session.close()
 
     request.query = await _policy_middleware.evaluate_request(
         tenant_id=ws_uuid,
@@ -257,25 +267,29 @@ async def generate_stream(
             payload = chunk.model_dump_json()
             yield f"data: {payload}\n\n"
 
-        # Record usage on stream completion
+        # Record usage on stream completion in a short-lived session
         try:
+            from backend.database.engine import get_session_factory
+
             comp_tokens = max(1, len(full_text.split()) * 2) if full_text else 1
             pricing_service = ModelPricingService()
             cost_res = pricing_service.calculate_cost("default", "default", prompt_tokens, comp_tokens)
 
             governor = QuotaGovernor()
-            await governor.record_token_usage(
-                workspace_id=ws_uuid,
-                tenant_id=str(ws_uuid),
-                prompt_tokens=prompt_tokens,
-                completion_tokens=comp_tokens,
-                correlation_id=request.correlation_id,
-                provider="default",
-                model_name="default",
-                total_cost_usd=cost_res.total_cost_usd,
-                user_id=user_id,
-                session=session,
-            )
+            async with get_session_factory()() as post_session:
+                await governor.record_token_usage(
+                    workspace_id=ws_uuid,
+                    tenant_id=str(ws_uuid),
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=comp_tokens,
+                    correlation_id=request.correlation_id,
+                    provider="default",
+                    model_name="default",
+                    total_cost_usd=cost_res.total_cost_usd,
+                    user_id=user_id,
+                    session=post_session,
+                )
+                await post_session.commit()
         except Exception as q_err:
             logger.warning("Failed to record token usage on generation stream complete", error=str(q_err))
 

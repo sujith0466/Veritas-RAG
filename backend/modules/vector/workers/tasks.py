@@ -57,7 +57,9 @@ def sync_vectors_to_qdrant_task(
             exc.severity == ErrorSeverity.RECOVERABLE
             and self.request.retries < self.max_retries
         ):
-            countdown = int(2**self.request.retries * 5)
+            import random
+
+            countdown = int(2**self.request.retries * 5) + random.randint(1, 5)
             logger.warning(
                 "Recoverable Qdrant error; scheduling exponential backoff retry",
                 error_code=exc.code,
@@ -91,7 +93,9 @@ def sync_vectors_to_qdrant_task(
         raise
     except Exception as exc:
         if self.request.retries < self.max_retries:
-            countdown = int(2**self.request.retries * 5)
+            import random
+
+            countdown = int(2**self.request.retries * 5) + random.randint(1, 5)
             logger.warning(
                 "Unhandled sync error; scheduling retry",
                 attempt=self.request.retries + 1,

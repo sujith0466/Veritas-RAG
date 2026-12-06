@@ -279,6 +279,18 @@ class ProcessingJobService:
                         job.error_code = "MAX_RETRIES_EXCEEDED"
                         job.error_message = f"Stale job exceeded maximum retries ({job.max_retries})"
                         job.completed_at = datetime.now(UTC)
+                        if job.document_id:
+                            from backend.document.models.document import Document, DocumentStatus
+                            from sqlalchemy import update as sa_update
+
+                            await session.execute(
+                                sa_update(Document)
+                                .where(
+                                    Document.id == job.document_id,
+                                    Document.status.notin_([DocumentStatus.READY, DocumentStatus.FAILED]),
+                                )
+                                .values(status=DocumentStatus.FAILED)
+                            )
                         await self.audit_repo.append(
                             job.id, "JOB_FAILED_MAX_RETRIES", "system_cron", None, session
                         )

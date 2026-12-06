@@ -67,9 +67,11 @@ async def _async_send_email(task, tenant_id: uuid.UUID | None, subject: str, to_
     from_addr = settings.smtp.from_email or "noreply@raguard.ai"
     msg = _build_mime_message(from_addr, to_addresses, subject, html_content, text_content)
 
+    import random
+
     provider = SMTPEmailProvider()
     transient_exc: Exception | None = None
-    countdown: int = 60 * (2 ** task.request.retries)
+    countdown: int = (60 * (2 ** task.request.retries)) + random.randint(1, 15)
 
     try:
         await provider.send_message(msg)

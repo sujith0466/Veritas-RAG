@@ -3,14 +3,14 @@ from uuid import UUID
 
 from celery import shared_task
 
-from backend.core.database import get_db_session
+from backend.database.engine import get_session_factory
 from backend.core.events.dispatcher import EventDispatcher
 from backend.modules.knowledge_base.schemas.staleness_dto import StalenessPolicyDTO
 from backend.modules.knowledge_base.services.staleness_service import StalenessService
 
 
 async def _evaluate_staleness_async(workspace_id: UUID) -> None:
-    async with get_db_session() as session:
+    async with get_session_factory()() as session:
         event_dispatcher = EventDispatcher(session)
         service = StalenessService(session, event_dispatcher)
 

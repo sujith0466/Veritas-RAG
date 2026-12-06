@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.database.engine import get_db_session
+from backend.core.dependencies.database import get_db
 from backend.modules.evaluation.repositories.evaluation_repository import EvaluationRepository
 from backend.modules.evaluation.schemas.evaluation_dto import DatasetCreateDTO, EvaluationResultDTO
 from backend.modules.evaluation.services.batch_evaluator import BatchEvaluator
@@ -19,7 +19,7 @@ class EvaluationRequestDTO(BaseModel):
 
 
 def get_learning_engine(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db),
 ) -> ContinuousLearningEngine:
     repo = EvaluationRepository(session)
     dataset_manager = GoldenDatasetManager(repo)
@@ -29,7 +29,7 @@ def get_learning_engine(
 
 
 def get_dataset_manager(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_db),
 ) -> GoldenDatasetManager:
     repo = EvaluationRepository(session)
     return GoldenDatasetManager(repo)

@@ -239,10 +239,12 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             ]
 
             start = time.perf_counter()
-            await self.client.upsert(
-                collection_name=collection_name,
-                points=qdrant_points,
-                wait=True,
+            await self._retry_qdrant(
+                lambda: self.client.upsert(
+                    collection_name=collection_name,
+                    points=qdrant_points,
+                    wait=True,
+                )
             )
             latency_ms = (time.perf_counter() - start) * 1000
             QdrantMetrics.record_upsert(latency_ms)
@@ -472,10 +474,12 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 filter=qdrant_models.Filter(must=must_conditions)
             )
 
-            result = await self.client.delete(
-                collection_name=collection_name,
-                points_selector=filter_selector,
-                wait=True,
+            result = await self._retry_qdrant(
+                lambda: self.client.delete(
+                    collection_name=collection_name,
+                    points_selector=filter_selector,
+                    wait=True,
+                )
             )
             log.info("Successfully deleted points matching payload filter conditions")
             return getattr(result, "operation_id", 1)
@@ -534,6 +538,39 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 detail={"collection_name": collection_name, "error": str(exc)},
             ) from exc
 
+    async def _retry_qdrant(self, operation: Any) -> Any:
+        """Execute a Qdrant client call with bounded jittered retries on transient transport errors."""
+        import asyncio
+        import random
+
+        import httpx
+        from qdrant_client.http.exceptions import ResponseHandlingException
+
+        from backend.core.config import get_settings
+
+        q_settings = get_settings().qdrant
+        max_attempts = max(1, int(q_settings.retry_attempts))
+        backoff_cap = float(q_settings.retry_backoff_max)
+
+        last_exc: Exception | None = None
+        for attempt in range(max_attempts):
+            try:
+                return await operation()
+            except (httpx.TransportError, ResponseHandlingException, TimeoutError, ConnectionError) as exc:
+                last_exc = exc
+                if "not found" in str(exc).lower() or attempt >= max_attempts - 1:
+                    raise
+                delay = random.uniform(0.0, min(backoff_cap, 0.25 * (2**attempt)))
+                logger.warning(
+                    "Transient Qdrant transport error; retrying",
+                    attempt=attempt + 1,
+                    delay_s=round(delay, 3),
+                    error=str(exc),
+                )
+                await asyncio.sleep(delay)
+        if last_exc is not None:
+            raise last_exc
+
     async def search_points(
         self,
         collection_name: str,
@@ -553,14 +590,16 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             )
 
             start = time.perf_counter()
-            results = await self.client.search(
-                collection_name=collection_name,
-                query_vector=query_vector,
-                query_filter=filter_selector,
-                limit=limit,
-                offset=offset,
-                with_payload=True,
-                with_vectors=False,
+            results = await self._retry_qdrant(
+                lambda: self.client.search(
+                    collection_name=collection_name,
+                    query_vector=query_vector,
+                    query_filter=filter_selector,
+                    limit=limit,
+                    offset=offset,
+                    with_payload=True,
+                    with_vectors=False,
+                )
             )
             latency_ms = (time.perf_counter() - start) * 1000
             QdrantMetrics.record_search(latency_ms)

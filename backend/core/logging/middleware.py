@@ -109,22 +109,24 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
             client=request.client.host if request.client else None,
         )
 
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
 
-        duration_ms = (time.perf_counter() - start_time) * 1000
-        log = logger.bind(
-            method=request.method,
-            path=request.url.path,
-            status_code=response.status_code,
-            duration_ms=round(duration_ms, 2),
-        )
+            duration_ms = (time.perf_counter() - start_time) * 1000
+            log = logger.bind(
+                method=request.method,
+                path=request.url.path,
+                status_code=response.status_code,
+                duration_ms=round(duration_ms, 2),
+            )
 
-        if response.status_code >= 500:
-            log.error("Request completed with server error")
-        elif response.status_code >= 400:
-            log.warning("Request completed with client error")
-        else:
-            log.info("Request completed")
+            if response.status_code >= 500:
+                log.error("Request completed with server error")
+            elif response.status_code >= 400:
+                log.warning("Request completed with client error")
+            else:
+                log.info("Request completed")
 
-        structlog.contextvars.clear_contextvars()
-        return response
+            return response
+        finally:
+            structlog.contextvars.clear_contextvars()

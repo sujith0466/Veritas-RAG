@@ -154,15 +154,11 @@ class AuthService:
         cookie the client carries at logout time (e.g., when a separate refresh session
         exists that the logout request doesn't carry as a cookie).
         """
+        from redis.exceptions import RedisError
         from sqlalchemy import update
 
-        # Add JTI to Redis blocklist (F2.4) and revoke all active user access tokens
-        await self.jwt_service.revoke_token(jti, exp)
-        await self.jwt_service.revoke_user_tokens(str(user_id))
-
-        # AUTH-012: Revoke ALL active sessions for this user on logout.
-        # This is the correct production contract: logging out invalidates any refresh
-        # token issued to this user, regardless of session routing or cookie scope.
+        # AUTH-012: Revoke ALL active sessions in PostgreSQL first so refresh tokens
+        # are always invalidated even if Redis is temporarily unavailable.
         stmt = (
             update(UserSession)
             .where(
@@ -173,6 +169,17 @@ class AuthService:
         )
         await self.session.execute(stmt)
         await self.session.commit()
+
+        # Add JTI to Redis blocklist (F2.4) and revoke all active user access tokens (best-effort on outage)
+        try:
+            await self.jwt_service.revoke_token(jti, exp)
+            await self.jwt_service.revoke_user_tokens(str(user_id))
+        except RedisError as exc:
+            logger.warning(
+                "Redis unavailable during logout token revocation; PostgreSQL sessions revoked",
+                user_id=str(user_id),
+                error=str(exc),
+            )
 
         logger.info("User logged out successfully — all sessions revoked",
                     user_id=str(user_id), family_id=str(family_id))

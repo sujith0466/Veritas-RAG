@@ -76,7 +76,7 @@ class EmbeddingManager:
 
                 for i in range(0, len(texts), batch_size):
                     sub_batch = texts[i : i + batch_size]
-                    res = await prov.embed_documents(sub_batch)
+                    res = await self._call_with_retry(lambda b=sub_batch: prov.embed_documents(b))
                     all_vectors.extend(res.embeddings)
                     total_tokens += res.tokens_consumed
                     meta_merged["sub_batches"].append(res.provider_metadata)
@@ -94,8 +94,37 @@ class EmbeddingManager:
         raise last_error or InvalidInputError("All providers failed")
 
     async def vectorize_query(self, query: str) -> list[float]:
-        """Generate a single vector for a query string."""
-        return await self.provider.embed_query(query)
+        """Generate a single vector for a query string with bounded transient retry."""
+        return await self._call_with_retry(lambda: self.provider.embed_query(query))
+
+    @staticmethod
+    async def _call_with_retry(operation: Any, max_attempts: int = 3, base_delay: float = 0.5) -> Any:
+        import asyncio
+        import random
+
+        from backend.modules.embedding.schemas.errors import (
+            ProviderTimeoutError,
+            RateLimitExceededError,
+        )
+
+        last_exc: Exception | None = None
+        for attempt in range(max_attempts):
+            try:
+                return await operation()
+            except (RateLimitExceededError, ProviderTimeoutError, TimeoutError, ConnectionError) as exc:
+                last_exc = exc
+                if attempt >= max_attempts - 1:
+                    raise
+                delay = random.uniform(0.0, min(10.0, base_delay * (2**attempt)))
+                logger.warning(
+                    "Transient embedding error; retrying",
+                    attempt=attempt + 1,
+                    delay_s=round(delay, 3),
+                    error=str(exc),
+                )
+                await asyncio.sleep(delay)
+        if last_exc is not None:
+            raise last_exc
 
     def validate_capabilities(
         self, chunk_count: int, max_tokens_per_chunk: int

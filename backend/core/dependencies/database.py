@@ -109,7 +109,7 @@ async def get_workspace_provisioning_service(
 async def get_workspace_management_service(
     workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
     workspace_member_repo: WorkspaceMemberRepository = Depends(get_workspace_member_repository),
-    session: AsyncSession = Depends(get_async_session),
+    session: AsyncSession = Depends(get_db),
     request: Request = None,
 ) -> WorkspaceManagementService:
     from backend.core.dependencies.auth import get_optional_user

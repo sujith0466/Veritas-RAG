@@ -287,7 +287,7 @@ services:
       start_interval: 1s
 
   pgbouncer:
-    image: edoburu/pgbouncer:latest
+    image: edoburu/pgbouncer:v1.23.1-p0
     environment:
       DB_HOST: postgres
       DB_USER: ${POSTGRES_APP_USER:-raguard_app}
@@ -297,12 +297,26 @@ services:
       POOL_MODE: transaction
       MAX_CLIENT_CONN: 1000
       DEFAULT_POOL_SIZE: 20
+      RESERVE_POOL_SIZE: 5
+      RESERVE_POOL_TIMEOUT: 5
+      SERVER_IDLE_TIMEOUT: 60
+      QUERY_TIMEOUT: 30
+      CLIENT_IDLE_TIMEOUT: 120
+      STATS_USERS: ${POSTGRES_USER:-raguard}
     ports:
       - "6432:5432"
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     deploy:
       resources:
         limits:
@@ -344,6 +358,14 @@ services:
       - "6333:6333"
       - "6334:6334"
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:6333/readyz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
     deploy:
       resources:
         limits:

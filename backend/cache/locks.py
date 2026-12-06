@@ -73,4 +73,7 @@ async def acquire_lock(
                 return 0
             end
             """
-            await client.eval(script, 1, lock_key, lock_token)
+            try:
+                await client.eval(script, 1, lock_key, lock_token)
+            except Exception as exc:
+                logger.warning("Failed to release Redis distributed lock", lock_key=lock_key, error=str(exc))

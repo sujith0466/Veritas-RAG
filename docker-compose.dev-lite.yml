@@ -1,0 +1,50 @@
+# Lightweight 8 GB RAM Development Profile Override
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev-lite.yml up -d
+# Consolidates Celery queues onto a single worker and caps memory limits for 8 GB hosts.
+
+services:
+  api:
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  worker:
+    command: >
+      celery -A backend.tasks.celery_app worker --loglevel=info --concurrency=2
+      -Q default,high,medium,ingestion,indexing,embeddings,retrieval,webhooks,retention,folders.critical,folders.purge,jobs.high,jobs.default,jobs.dlq,health,evaluation,ai
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  worker-ingestion:
+    profiles: ["full-workers"]
+  worker-embeddings:
+    profiles: ["full-workers"]
+  worker-maintenance:
+    profiles: ["full-workers"]
+
+  postgres:
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  redis:
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  qdrant:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  minio:
+    deploy:
+      resources:
+        limits:
+          memory: 512M

@@ -26,14 +26,49 @@ logger = get_task_logger(__name__)
 @shared_task(
     bind=True,
     max_retries=5,
-    default_retry_delay=60, # 1 minute base backoff
+    default_retry_delay=60,
     autoretry_for=(Exception,),
-    queue="webhooks"
+    retry_backoff=True,
+    retry_backoff_max=600,
+    retry_jitter=True,
+    queue="webhooks",
 )
 def deliver_webhook_event_task(self, tenant_id_str: str, event_type: str, payload: dict):
-    """Delivers a webhook event to all subscribed active endpoints."""
+    """Fan out a webhook event to one isolated task per subscribed active endpoint."""
     tenant_id = uuid.UUID(tenant_id_str)
     asyncio.run(_async_deliver_webhooks(self, tenant_id, event_type, payload))
+
+
+@shared_task(
+    bind=True,
+    max_retries=5,
+    default_retry_delay=60,
+    autoretry_for=(Exception,),
+    retry_backoff=True,
+    retry_backoff_max=600,
+    retry_jitter=True,
+    queue="webhooks",
+)
+def deliver_single_webhook_task(self, tenant_id_str: str, webhook_id_str: str, event_type: str, payload: dict):
+    """Deliver a webhook event to a single endpoint with isolated jittered exponential retry."""
+    tenant_id = uuid.UUID(tenant_id_str)
+    webhook_id = uuid.UUID(webhook_id_str)
+    asyncio.run(_async_deliver_single_webhook(self, tenant_id, webhook_id, event_type, payload))
+
+
+async def _async_deliver_single_webhook(task, tenant_id: uuid.UUID, webhook_id: uuid.UUID, event_type: str, payload: dict):
+    async with SessionLocal() as session:
+        stmt = select(WorkspaceWebhook).where(
+            WorkspaceWebhook.id == webhook_id,
+            WorkspaceWebhook.tenant_id == tenant_id,
+            WorkspaceWebhook.is_active == True,
+            WorkspaceWebhook.is_deleted == False,
+        )
+        result = await session.execute(stmt)
+        webhook = result.scalar_one_or_none()
+    if webhook is None:
+        return
+    await _deliver_to_endpoint(task, tenant_id, webhook, event_type, payload)
 
 
 async def _async_deliver_webhooks(task, tenant_id: uuid.UUID, event_type: str, payload: dict):
@@ -52,7 +87,7 @@ async def _async_deliver_webhooks(task, tenant_id: uuid.UUID, event_type: str, p
         if "*" not in webhook.events and event_type not in webhook.events:
             continue
 
-        await _deliver_to_endpoint(task, tenant_id, webhook, event_type, payload)
+        deliver_single_webhook_task.delay(str(tenant_id), str(webhook.id), event_type, payload)
 
 
 async def _deliver_to_endpoint(task, tenant_id: uuid.UUID, webhook: WorkspaceWebhook, event_type: str, payload: dict):

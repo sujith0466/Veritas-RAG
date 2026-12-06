@@ -635,17 +635,22 @@ class WorkspaceManagementService:
             "status": "PURGED",
         }
 
-        # Step 5a: S3 object cleanup (idempotent best-effort)
+        external_cleanup_errors: list[str] = []
+
+        # Step 5a: S3/MinIO object cleanup
         try:
-            from backend.document.storage.cloud import get_storage_client
-            storage_client = get_storage_client()
+            from backend.document.storage.factory import StorageProviderFactory
+
+            storage_client = StorageProviderFactory.get_provider()
             if hasattr(storage_client, "delete_prefix"):
                 await storage_client.delete_prefix(storage_prefix)
-        except Exception:
+        except Exception as exc:
             from backend.observability.metrics.prometheus import record_workspace_cleanup_failure
-            record_workspace_cleanup_failure(stage="s3")
 
-        # Step 5b: Qdrant vectors cleanup (idempotent best-effort)
+            record_workspace_cleanup_failure(stage="s3")
+            external_cleanup_errors.append(f"s3:{exc}")
+
+        # Step 5b: Qdrant vectors cleanup
         try:
             from backend.core.config import get_settings
             from backend.vector_db.client import get_qdrant_client
@@ -654,26 +659,34 @@ class WorkspaceManagementService:
             qdrant = get_qdrant_client()
             if hasattr(qdrant, "delete_collection"):
                 await qdrant.delete_collection(canonical_collection)
-        except Exception:
+        except Exception as exc:
             from backend.observability.metrics.prometheus import record_workspace_cleanup_failure
-            record_workspace_cleanup_failure(stage="qdrant")
 
-        # Step 5c: Redis cache cleanup
+            record_workspace_cleanup_failure(stage="qdrant")
+            external_cleanup_errors.append(f"qdrant:{exc}")
+
+        # Step 5c: Redis cache cleanup (best-effort across both workspace:* and {tenant_id}:* prefixes)
         try:
             import inspect
             from backend.cache.client import get_redis_client
             redis_candidate = get_redis_client()
             redis = await redis_candidate if inspect.isawaitable(redis_candidate) else redis_candidate
             if redis is not None:
-                if hasattr(redis, "delete_pattern"):
-                    await redis.delete_pattern(f"workspace:{workspace_id}:*")
-                elif hasattr(redis, "scan_iter"):
-                    keys = [k async for k in redis.scan_iter(match=f"workspace:{workspace_id}:*")]
-                    if keys:
-                        await redis.delete(*keys)
+                for pattern in (f"workspace:{workspace_id}:*", f"{workspace_id}:*"):
+                    if hasattr(redis, "delete_pattern"):
+                        await redis.delete_pattern(pattern)
+                    elif hasattr(redis, "scan_iter"):
+                        keys = [k async for k in redis.scan_iter(match=pattern)]
+                        if keys:
+                            await redis.delete(*keys)
         except Exception:
             from backend.observability.metrics.prometheus import record_workspace_cleanup_failure
             record_workspace_cleanup_failure(stage="redis")
+
+        if external_cleanup_errors:
+            raise RuntimeError(
+                f"External workspace cleanup incomplete for {workspace_id}: {'; '.join(external_cleanup_errors)}"
+            )
 
         # 6. Database Cascade Purge (Note: Audit Logs and Security Logs are permanently preserved!)
         await self.workspace_repo.delete(workspace_id)

@@ -214,6 +214,11 @@ class S3StorageProvider(StorageProvider):
             self._handle_boto_error(e, prefix)
         return deleted_count
 
+    @with_retry(
+        max_retries=3,
+        exceptions=(botocore.exceptions.BotoCoreError,),
+        base_delay=0.5,
+    )
     async def object_exists(self, object_key: str) -> bool:
         try:
             async with self._session.client(
@@ -225,8 +230,10 @@ class S3StorageProvider(StorageProvider):
                 await client.head_object(Bucket=self._bucket, Key=object_key)
                 return True
         except botocore.exceptions.ClientError as e:
-            if e.response.get("Error", {}).get("Code", "") == "404":
+            code = e.response.get("Error", {}).get("Code", "")
+            if code in ("404", "NoSuchKey", "NotFound"):
                 return False
+            self._handle_boto_error(e, object_key)
             raise e
 
     async def get_uri(self, object_key: str) -> str:

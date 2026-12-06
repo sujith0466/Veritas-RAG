@@ -227,9 +227,23 @@ class LLMProviderManager(LLMProvider):
                     from backend.modules.generation.services.llm_audit_service import (
                         LLMAuditService,
                     )
+                    try:
+                        from backend.observability.metrics.prometheus import (
+                            record_stage_duration,
+                            record_tokens_consumed,
+                        )
+
+                        record_stage_duration("llm_generate", latency / 1000.0)
+                        model_label = response.model_used or "unknown"
+                        if getattr(response, "input_tokens", 0):
+                            record_tokens_consumed(model_label, "prompt", int(response.input_tokens))
+                        if getattr(response, "output_tokens", 0):
+                            record_tokens_consumed(model_label, "completion", int(response.output_tokens))
+                    except Exception:
+                        pass
 
                     end_time = datetime.now(UTC)
-                    asyncio.create_task(
+                    _audit_task = asyncio.create_task(
                         LLMAuditService.log_telemetry(
                             correlation_id=None,
                             provider=provider_name,

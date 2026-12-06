@@ -57,7 +57,7 @@ services:
     environment:
       APP_ENVIRONMENT: production
       APP_DEBUG: "false"
-    command: ["celery", "-A", "backend.tasks.celery_app", "worker", "--loglevel=info", "--concurrency=4"]
+    command: ["celery", "-A", "backend.tasks.celery_app", "worker", "--loglevel=info", "--concurrency=4", "-Q", "default,high,medium,ingestion,indexing,embeddings,retrieval,webhooks,retention,folders.critical,folders.purge,jobs.high,jobs.default,jobs.dlq,health,evaluation,ai"]
     deploy:
       resources:
         limits:
