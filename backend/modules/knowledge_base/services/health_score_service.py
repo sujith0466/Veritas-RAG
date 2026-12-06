@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import case as sa_case
@@ -55,22 +55,10 @@ class KnowledgeHealthScoreService:
         """
         stmt = select(
             func.count(Document.id).label("total"),
-            func.sum(
-                func.cast(Document.status == "INDEXED", func.Integer())  # Assuming INDEXED means processed
-            ).label("indexed")
-        ).where(
-            Document.tenant_id == str(workspace_id),
-            not Document.is_deleted
-        )
-
-        # We need sa_case here. Let's rewrite safely.
-        from sqlalchemy import case as sa_case
-        stmt = select(
-            func.count(Document.id).label("total"),
             func.sum(sa_case((Document.status == "INDEXED", 1), else_=0)).label("indexed")
         ).where(
             Document.tenant_id == str(workspace_id),
-            not Document.is_deleted
+            Document.is_deleted.is_(False)
         )
 
         res = await self.session.execute(stmt)
@@ -93,7 +81,7 @@ class KnowledgeHealthScoreService:
         """
         stmt = select(Document.user_metadata).where(
             Document.tenant_id == str(workspace_id),
-            not Document.is_deleted
+            Document.is_deleted.is_(False),
         )
         res = await self.session.execute(stmt)
         docs = res.scalars().all()
@@ -134,8 +122,8 @@ class KnowledgeHealthScoreService:
             .join(Document, DocumentVersion.document_id == Document.id)
             .where(
                 Document.tenant_id == str(workspace_id),
-                not Document.is_deleted,
-                Document.active_version_id == DocumentVersion.id
+                Document.is_deleted.is_(False),
+                Document.latest_version_id == DocumentVersion.id,
             )
         )
         res = await self.session.execute(stmt)
@@ -160,7 +148,7 @@ class KnowledgeHealthScoreService:
         """
         Reliability (20%): Failed job / DLQ error rate over the last 30 days.
         """
-        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
+        thirty_days_ago = datetime.now(UTC) - timedelta(days=30)
 
         stmt_failed = select(func.count(FailedJobDiagnostics.id)).where(
             FailedJobDiagnostics.tenant_id == str(workspace_id),

@@ -331,7 +331,7 @@ async def test_switch_workspace_route_success(mock_user_id, mock_ws_b):
     mock_user = UserContext(
         id=mock_user_id,
         email="caller@example.com",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
         tenant_id="old-ws-id",
     )
 
@@ -378,7 +378,7 @@ async def test_switch_workspace_route_forbidden_403(mock_user_id):
     mock_user = UserContext(
         id=mock_user_id,
         email="caller@example.com",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
     )
 
     mock_switching_service = AsyncMock(spec=WorkspaceSwitchingService)
@@ -449,7 +449,7 @@ async def test_get_current_workspace_route_no_context(mock_user_id):
     mock_user = UserContext(
         id=mock_user_id,
         email="pending@example.com",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
         tenant_id=None,
     )
 

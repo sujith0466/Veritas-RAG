@@ -95,9 +95,22 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
     except Exception:
         redis_client = None
 
+    rls_token = None
     try:
         async with session_factory() as session:
             try:
+                from backend.database.rls import (
+                    apply_rls_context,
+                    reset_rls_context,
+                    set_rls_context,
+                )
+
+                req_headers = getattr(getattr(task_instance, "request", None), "headers", None) or {}
+                header_tenant_id = req_headers.get("tenant_id") if isinstance(req_headers, dict) else None
+                if header_tenant_id:
+                    rls_token = set_rls_context(tenant_id=str(header_tenant_id))
+                    await apply_rls_context(session, tenant_id=str(header_tenant_id))
+
                 job_uuid = uuid.UUID(job_id)
                 job = await job_repo.get_by_id(job_uuid, session)
                 if not job or job.status in {"COMPLETED", "is_deleted"}:
@@ -113,14 +126,25 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
 
                 from backend.document.models import Document
 
-                tenant_id_stmt = select(Document.tenant_id).where(Document.id == job.document_id)
-                actual_tenant_id = await session.scalar(tenant_id_stmt)
+                actual_tenant_id = header_tenant_id
+                if not actual_tenant_id:
+                    # Legacy/retry path without tenant_id header: resolve only the target
+                    # document's tenant_id, then immediately lock session + ContextVar to it.
+                    await apply_rls_context(session, bypass=True)
+                    tenant_id_stmt = select(Document.tenant_id).where(Document.id == job.document_id)
+                    actual_tenant_id = await session.scalar(tenant_id_stmt)
 
                 if not actual_tenant_id:
+                    await apply_rls_context(session, bypass=False)
                     raise DocumentDomainException(
                         code=DocumentErrorCode.SYS_001,
                         message="Target document or version missing.",
                     )
+
+                if rls_token is None:
+                    rls_token = set_rls_context(tenant_id=str(actual_tenant_id))
+                await apply_rls_context(session, tenant_id=str(actual_tenant_id), bypass=False)
+
                 doc = await doc_repo.get_by_id_with_versions(
                     job.document_id, str(actual_tenant_id), session
                 )
@@ -665,6 +689,13 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                     pass
                 return {"status": "failed", "error_code": str(code_str), "message": str(e)}
     finally:
+        if rls_token is not None:
+            try:
+                from backend.database.rls import reset_rls_context
+
+                reset_rls_context(rls_token)
+            except Exception:
+                pass
         if redis_client is not None:
             try:
                 await redis_client.delete(job_lock_key)

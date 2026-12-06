@@ -56,14 +56,61 @@ class RetrievalOrchestrator:
         self.event_dispatcher = event_dispatcher
         self.index_manager = index_manager
 
-    def _get_collection_name(self, options: SearchRequestDTO | None = None, tenant_id: str | None = None) -> str:
+    def _get_collection_name(
+        self,
+        options: SearchRequestDTO | None = None,
+        tenant_id: str | None = None,
+        *,
+        model_name: str | None = None,
+        dimension: int | None = None,
+    ) -> str:
         # P0-3A/B: Derive collection strictly from the authenticated tenant_id and system configuration.
         # Caller-provided collection_name in filters or filter_dsl MUST NEVER override tenant namespace.
         from backend.core.config import get_settings
+        from backend.modules.vector.collection_resolver import resolve_collection_name
+
         settings = get_settings()
         if tenant_id:
-            return settings.qdrant.collection_name(str(tenant_id))
+            return resolve_collection_name(
+                str(tenant_id),
+                model_name=model_name,
+                dimension=dimension,
+                settings=settings,
+            )
         return settings.qdrant.collection_prefix
+
+    async def _resolve_collection_name(
+        self,
+        options: SearchRequestDTO | None = None,
+        tenant_id: str | None = None,
+    ) -> str:
+        from backend.core.config import get_settings
+
+        settings = get_settings()
+        if not tenant_id:
+            return settings.qdrant.collection_prefix
+        if not settings.qdrant.use_shared_collection:
+            return settings.qdrant.collection_name(str(tenant_id))
+
+        model_name = getattr(self.embedding_provider, "model_name", None)
+        dimension = getattr(self.embedding_provider, "dimension", None)
+        if self.repository is not None and hasattr(self.repository, "get_active_tenant_embedding_spec"):
+            try:
+                spec = await self.repository.get_active_tenant_embedding_spec(tenant_id)
+                if isinstance(spec, tuple) and len(spec) == 3:
+                    _, spec_model, spec_dim = spec
+                    if spec_model:
+                        model_name = spec_model
+                    if isinstance(spec_dim, int) and spec_dim > 0:
+                        dimension = spec_dim
+            except Exception:
+                pass
+        return self._get_collection_name(
+            options,
+            tenant_id=tenant_id,
+            model_name=model_name,
+            dimension=dimension,
+        )
 
     async def _execute_dense_stage(
         self,
@@ -288,6 +335,13 @@ class RetrievalOrchestrator:
             return int(get_settings().retrieval.rerank_candidate_cap)
         except Exception:
             return 30
+
+    def _get_min_relevance_threshold(self) -> float:
+        try:
+            from backend.core.config import get_settings
+            return float(get_settings().retrieval.min_relevance_threshold)
+        except Exception:
+            return 0.0
 
     def _normalize_rerank_scores(self, candidates: list[Any]) -> None:
         score_is_logit = getattr(self.reranker_provider, "score_is_logit", True)
@@ -523,7 +577,7 @@ class RetrievalOrchestrator:
         span_ctx = trace_retrieval("hybrid_rrf", options.top_k, tenant_id=tenant_id)
         span_ctx.__enter__()
         try:
-            collection_name = self._get_collection_name(options, tenant_id=tenant_id)
+            collection_name = await self._resolve_collection_name(options, tenant_id=tenant_id)
 
             active_filters = getattr(options, "filter_dsl", None) or getattr(options, "filters", None)
 
@@ -595,6 +649,14 @@ class RetrievalOrchestrator:
                 )
                 # Centralized Provider-Independent Score Normalization Layer
                 self._normalize_rerank_scores(final_evidence)
+                min_rel = self._get_min_relevance_threshold()
+                if min_rel > 0.0:
+                    final_evidence = [
+                        c
+                        for c in final_evidence
+                        if c.normalized_relevance_score is None
+                        or c.normalized_relevance_score >= min_rel
+                    ]
             except Exception as rerank_exc:
                 logger.warning(
                     "Reranker failed; degrading gracefully to RRF-ranked candidates",
@@ -668,7 +730,7 @@ class RetrievalOrchestrator:
         if correlation_id == "auto" or not correlation_id:
             correlation_id = f"req_{uuid4().hex[:8]}"
 
-        collection_name = self._get_collection_name(options, tenant_id=tenant_id)
+        collection_name = await self._resolve_collection_name(options, tenant_id=tenant_id)
 
         active_filters = getattr(options, "filter_dsl", None) or getattr(options, "filters", None)
 

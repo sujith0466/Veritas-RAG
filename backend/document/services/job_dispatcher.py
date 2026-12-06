@@ -150,6 +150,14 @@ class JobDispatcher:
             task_headers = {}
             if resolved_correlation_id:
                 task_headers["correlation_id"] = resolved_correlation_id
+            try:
+                from backend.database.rls import get_rls_context
+
+                rls_tenant_id = get_rls_context().tenant_id
+                if rls_tenant_id:
+                    task_headers["tenant_id"] = str(rls_tenant_id)
+            except Exception:
+                pass
 
             task = process_document_job.apply_async(
                 args=[str(job.id)],

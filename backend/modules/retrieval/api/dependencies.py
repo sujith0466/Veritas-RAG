@@ -84,7 +84,11 @@ def get_retrieval_orchestrator(
     settings = get_settings()
 
     if _reranker_provider_instance is None:
-        _reranker_provider_instance = LocalCrossEncoderProvider(model_name=settings.retrieval.reranker_model)
+        _reranker_provider_instance = LocalCrossEncoderProvider(
+            model_name=settings.retrieval.reranker_model,
+            batch_size=settings.retrieval.reranker_batch_size,
+            max_length=settings.retrieval.reranker_max_length,
+        )
 
     if _embedding_provider_instance is None:
         provider_name = (settings.embeddings.default_provider or "local").strip().lower()

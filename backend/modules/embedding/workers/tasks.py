@@ -11,6 +11,7 @@ import uuid
 import structlog
 
 from backend.database.engine import get_session_factory
+from backend.database.rls import rls_context_scope
 from backend.modules.embedding.workers.embedding_worker import CeleryEmbeddingWorker
 from backend.tasks.celery_app import celery_app
 
@@ -56,16 +57,17 @@ async def _async_process_embedding_task(
 ) -> dict[str, Any]:
     session_factory = get_session_factory()
 
-    try:
-        async with session_factory() as session:
-            worker = CeleryEmbeddingWorker(session)
-            return await worker.execute_batch(
-                celery_task=task_instance,
-                job_id=job_id,
-                tenant_id=tenant_id,
-                batch_size=batch_size,
-                force_reembed=force_reembed,
-            )
-    finally:
-        from backend.cache.client import disconnect_redis_pool
-        await disconnect_redis_pool()
+    with rls_context_scope(tenant_id=tenant_id):
+        try:
+            async with session_factory() as session:
+                worker = CeleryEmbeddingWorker(session)
+                return await worker.execute_batch(
+                    celery_task=task_instance,
+                    job_id=job_id,
+                    tenant_id=tenant_id,
+                    batch_size=batch_size,
+                    force_reembed=force_reembed,
+                )
+        finally:
+            from backend.cache.client import disconnect_redis_pool
+            await disconnect_redis_pool()

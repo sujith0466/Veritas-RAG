@@ -137,6 +137,13 @@ jobs:
           QDRANT_URL: http://localhost:6333
         run: pytest tests/ -v --tb=short --cov=backend --cov-report=xml --cov-fail-under=85
 
+      - name: Run Enterprise-4 RAG Quality Regression
+        env:
+          ENVIRONMENT: testing
+          MOCK_LLM_PROVIDER: "true"
+          SECRET_KEY: test-secret
+        run: pytest backend/tests/e4_regression/ -v --tb=short
+
       - name: Upload Coverage Artifact
         uses: actions/upload-artifact@v4
         with:

@@ -46,6 +46,7 @@ def create_celery_app() -> Celery:
             "backend.tasks.ownership_transfers",
             "backend.tasks.dns_verification",
             "backend.tasks.idp_health",
+            "backend.tasks.evaluation",
         ],
     )
 
@@ -80,6 +81,7 @@ def create_celery_app() -> Celery:
             "jobs.process_default": {"queue": "jobs.default"},
             "document.sync_document_metadata_to_vectors_job": {"queue": "indexing"},
             "backend.tasks.retention.*": {"queue": "retention"},
+            "backend.tasks.evaluation.*": {"queue": "evaluation"},
         },
         task_queues={
             "high": {"exchange": "high", "routing_key": "high"},
@@ -198,12 +200,15 @@ def init_worker(**kwargs):
         log_format=settings.logging.format,
     )
     if settings.observability.tracing_enabled:
-        init_tracer(
-            service_name=f"{settings.observability.otel_service_name}-worker",
-            otlp_endpoint=settings.observability.otlp_endpoint,
-            sample_rate=settings.observability.trace_sample_rate,
-        )
-        auto_instrument_clients()
+        try:
+            init_tracer(
+                service_name=f"{settings.observability.service_name}-worker",
+                otlp_endpoint=settings.observability.otlp_endpoint,
+                sample_rate=settings.observability.sample_rate,
+            )
+            auto_instrument_clients()
+        except Exception as trace_exc:
+            logger.warning("Worker tracer initialization failed; continuing listener registration", error=str(trace_exc))
 
     register_pipeline_listeners()
     register_retrieval_event_handlers()

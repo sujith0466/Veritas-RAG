@@ -13,6 +13,7 @@ import structlog
 
 from backend.cache.locks import LockAcquisitionError
 from backend.database.engine import get_session_factory
+from backend.database.rls import rls_context_scope
 from backend.modules.vector.schemas.errors import ErrorSeverity, VectorDomainException
 from backend.modules.vector.services.vector_service import VectorStorageService
 from backend.tasks.celery_app import celery_app
@@ -134,29 +135,30 @@ async def _async_sync_vectors_task(
 
     from backend.cache.locks import acquire_lock
 
-    async with session_factory() as session:
-        lock_key = f"vector:sync:{document_version_id}"
-        try:
-            async with acquire_lock(lock_key, timeout=350, acquire_timeout=5):
-                service = VectorStorageService(session=session)
-                upserted = await service.sync_document_vectors(
-                    document_id=document_id,
-                    document_version_id=document_version_id,
-                    tenant_id=tenant_id,
-                    collection_name=collection_name,
-                )
-                await session.commit()
-        finally:
-            from backend.cache.client import disconnect_redis_pool
-            await disconnect_redis_pool()
+    with rls_context_scope(tenant_id=tenant_id):
+        async with session_factory() as session:
+            lock_key = f"vector:sync:{document_version_id}"
+            try:
+                async with acquire_lock(lock_key, timeout=350, acquire_timeout=5):
+                    service = VectorStorageService(session=session)
+                    upserted = await service.sync_document_vectors(
+                        document_id=document_id,
+                        document_version_id=document_version_id,
+                        tenant_id=tenant_id,
+                        collection_name=collection_name,
+                    )
+                    await session.commit()
+            finally:
+                from backend.cache.client import disconnect_redis_pool
+                await disconnect_redis_pool()
 
-        return {
-            "tenant_id": tenant_id,
-            "document_id": document_id,
-            "document_version_id": document_version_id,
-            "upserted_points": upserted,
-            "status": "COMPLETED",
-        }
+            return {
+                "tenant_id": tenant_id,
+                "document_id": document_id,
+                "document_version_id": document_version_id,
+                "upserted_points": upserted,
+                "status": "COMPLETED",
+            }
 
 
 @celery_app.task(bind=True, queue="indexing", max_retries=3, acks_late=True)

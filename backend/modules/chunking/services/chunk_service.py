@@ -64,6 +64,8 @@ class ChunkingService:
         strategy_override: str | None = None,
         max_characters: int = 1000,
         overlap_characters: int = 200,
+        max_tokens_per_chunk: int | None = None,
+        embedding_model_name: str | None = None,
     ) -> tuple[list[DocumentChunk], float]:
         """Split document version text, persist doubly-linked chunks, verify contract, and emit event (`ADR-005`)."""
         start_time = time.perf_counter()
@@ -124,6 +126,20 @@ class ChunkingService:
                     "relative_path": getattr(document, "relative_path", None),
                 },
             )
+            import os
+
+            resolved_max_tokens = max_tokens_per_chunk
+            if resolved_max_tokens is None and os.getenv("ENABLE_TOKEN_AWARE_CHUNKING", "false").lower() == "true":
+                resolved_max_tokens = int(os.getenv("CHUNK_MAX_TOKENS", "220"))
+            if resolved_max_tokens is not None and resolved_max_tokens > 0:
+                from backend.modules.chunking.strategies.base import enforce_token_budget
+
+                dtos = enforce_token_budget(
+                    dtos,
+                    max_tokens=resolved_max_tokens,
+                    overlap_tokens=int(resolved_max_tokens * 0.15),
+                    model_name=embedding_model_name,
+                )
         except ChunkStrategyNotFound as exc:
             logger.error(
                 "chunk_strategy_not_found",

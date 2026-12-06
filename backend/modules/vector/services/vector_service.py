@@ -129,10 +129,18 @@ class VectorStorageService:
             chunks_map[c.id] = c
 
         # 3. Determine target collection topology and create/update metadata state
+        from backend.modules.vector.collection_resolver import resolve_collection_name
+
         first_emb = embeddings[0]
         dimension = first_emb.dimension
+        emb_model_name = getattr(first_emb, "model_name", None)
         settings = get_settings()
-        target_col = collection_name or settings.qdrant.collection_name(tenant_id)
+        target_col = collection_name or resolve_collection_name(
+            tenant_id,
+            model_name=emb_model_name,
+            dimension=dimension,
+            settings=settings,
+        )
 
         metadata_record = await self.repo.get_or_create_metadata(
             tenant_id=tenant_id,
@@ -363,26 +371,31 @@ class VectorStorageService:
             "document_id": str(doc_uuid),
         }
 
-        expected_collection = get_settings().qdrant.collection_name(tenant_id)
+        from backend.modules.vector.collection_resolver import (
+            resolve_collection_name,
+            validate_collection_access,
+        )
+
+        stmt = (
+            select(VectorIndexMetadata.collection_name)
+            .where(
+                VectorIndexMetadata.tenant_id == tenant_id,
+                VectorIndexMetadata.document_id == doc_uuid,
+                VectorIndexMetadata.is_deleted.is_(False),
+            )
+            .distinct()
+        )
+        cols = (await self.session.execute(stmt)).scalars().all()
+        expected_collection = resolve_collection_name(tenant_id)
         if collection_name:
-            if collection_name != expected_collection:
-                raise ValueError(
-                    f"Cross-tenant collection access denied: '{collection_name}' does not belong to tenant '{tenant_id}'"
-                )
+            validate_collection_access(
+                collection_name,
+                tenant_id,
+                known_tenant_collections=cols,
+            )
             col_list = [collection_name]
         else:
-            # Discover target collections where this document was indexed
-            stmt = (
-                select(VectorIndexMetadata.collection_name)
-                .where(
-                    VectorIndexMetadata.tenant_id == tenant_id,
-                    VectorIndexMetadata.document_id == doc_uuid,
-                    VectorIndexMetadata.is_deleted.is_(False),
-                )
-                .distinct()
-            )
-            cols = (await self.session.execute(stmt)).scalars().all()
-            col_list = list(cols) if cols else [get_settings().qdrant.collection_name(tenant_id)]
+            col_list = list(cols) if cols else [expected_collection]
 
         total_ops = 0
         for col in col_list:
@@ -629,9 +642,32 @@ class VectorStorageService:
 
     async def get_collection_status(self, collection_name: str, tenant_id: str) -> CollectionSummaryDTO:
         """Fetch live Qdrant cluster health summary for a tenant-owned collection."""
-        expected_collection = get_settings().qdrant.collection_name(tenant_id)
-        if collection_name != expected_collection:
-            raise ValueError(
-                f"Cross-tenant collection access denied: '{collection_name}' does not belong to tenant '{tenant_id}'"
+        from backend.modules.vector.collection_resolver import validate_collection_access
+
+        stmt = (
+            select(VectorIndexMetadata.collection_name)
+            .where(
+                VectorIndexMetadata.tenant_id == tenant_id,
+                VectorIndexMetadata.is_deleted.is_(False),
             )
-        return await self.provider.get_collection_info(collection_name)
+            .distinct()
+        )
+        cols = (await self.session.execute(stmt)).scalars().all()
+        validate_collection_access(
+            collection_name,
+            tenant_id,
+            known_tenant_collections=cols,
+        )
+        info = await self.provider.get_collection_info(collection_name)
+        if "_shared_" in collection_name:
+            tenant_points = await self.provider.count_points(
+                collection_name, {"tenant_id": tenant_id}
+            )
+            return CollectionSummaryDTO(
+                collection_name=info.collection_name,
+                points_count=tenant_points,
+                indexed_vectors_count=tenant_points,
+                status=info.status,
+                vector_dimension=info.vector_dimension,
+            )
+        return info

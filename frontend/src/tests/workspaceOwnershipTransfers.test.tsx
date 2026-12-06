@@ -55,17 +55,17 @@ describe('WS-SEC7-B1: Workspace Ownership Transfers UI', () => {
       },
     },
     {
-      id: 'm-viewer-4',
+      id: 'm-suspended-4',
       workspace_id: mockWorkspaceId,
-      user_id: 'u-viewer-4',
-      role: 'VIEWER',
-      status: 'ACTIVE',
+      user_id: 'u-suspended-4',
+      role: 'MEMBER',
+      status: 'SUSPENDED',
       joined_at: '2026-09-20T15:00:00Z',
       user: {
-        id: 'u-viewer-4',
-        email: 'viewer@veritas.rag',
-        username: 'viewer_user',
-        display_name: 'Viewer User',
+        id: 'u-suspended-4',
+        email: 'suspended@veritas.rag',
+        username: 'suspended_member',
+        display_name: 'Suspended Member',
       },
     },
   ];
@@ -128,10 +128,10 @@ describe('WS-SEC7-B1: Workspace Ownership Transfers UI', () => {
       expect(memberTransferBtn).toBeInTheDocument();
       expect(memberTransferBtn).not.toBeDisabled();
 
-      // Viewer row transfer button is disabled
-      const viewerTransferBtn = screen.getByTestId('transfer-ownership-m-viewer-4');
-      expect(viewerTransferBtn).toBeInTheDocument();
-      expect(viewerTransferBtn).toBeDisabled();
+      // Suspended member row transfer button is disabled
+      const suspendedTransferBtn = screen.getByTestId('transfer-ownership-m-suspended-4');
+      expect(suspendedTransferBtn).toBeInTheDocument();
+      expect(suspendedTransferBtn).toBeDisabled();
     });
   });
 

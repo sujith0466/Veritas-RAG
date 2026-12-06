@@ -193,11 +193,13 @@ class DashboardService:
                 )
                 .distinct()
             )
+            from backend.modules.vector.collection_resolver import resolve_collection_name
+
             cols = (await self._session.execute(meta_stmt)).scalars().all()
             collection_names = (
                 list(cols)
                 if cols
-                else [get_settings().qdrant.collection_name(tenant_id)]
+                else [resolve_collection_name(tenant_id)]
             )
 
             vector_provider = VectorProviderFactory.get_provider("qdrant")
@@ -206,8 +208,16 @@ class DashboardService:
             for col in collection_names:
                 primary_col = col
                 try:
+                    is_shared = "_shared_" in col
                     col_info = await vector_provider.get_collection_info(col)
-                    qdrant_points += col_info.points_count
+                    try:
+                        qdrant_points += await vector_provider.count_points(
+                            col, {"tenant_id": str(tenant_id)}
+                        )
+                    except NotImplementedError:
+                        if is_shared:
+                            raise
+                        qdrant_points += col_info.points_count
                     if col_info.vector_dimension:
                         vector_dim = col_info.vector_dimension
                     if col_info.status.lower() in ("yellow", "red"):

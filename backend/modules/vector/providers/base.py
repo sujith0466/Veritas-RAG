@@ -114,6 +114,14 @@ class BaseVectorDBProvider(ABC):
             CollectionSummaryDTO containing point counts, status, and dimensions.
         """
 
+    async def count_points(
+        self,
+        collection_name: str,
+        filter_conditions: dict[str, Any] | None = None,
+    ) -> int:
+        """Count vector points matching optional payload filters (fail-closed on shared collections)."""
+        raise NotImplementedError("count_points is not implemented by this vector provider.")
+
     @abstractmethod
     async def search_points(
         self,

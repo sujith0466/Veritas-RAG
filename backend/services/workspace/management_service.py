@@ -653,12 +653,22 @@ class WorkspaceManagementService:
         # Step 5b: Qdrant vectors cleanup
         try:
             from backend.core.config import get_settings
+            from backend.modules.vector.collection_resolver import resolve_collection_name
+            from backend.modules.vector.providers.factory import VectorProviderFactory
             from backend.vector_db.client import get_qdrant_client
 
-            canonical_collection = get_settings().qdrant.collection_name(str(workspace_id))
-            qdrant = get_qdrant_client()
-            if hasattr(qdrant, "delete_collection"):
-                await qdrant.delete_collection(canonical_collection)
+            settings = get_settings()
+            canonical_collection = resolve_collection_name(str(workspace_id), settings=settings)
+            if settings.qdrant.use_shared_collection:
+                provider = VectorProviderFactory.get_provider("qdrant")
+                await provider.delete_points_by_filter(
+                    canonical_collection,
+                    {"tenant_id": str(workspace_id)},
+                )
+            else:
+                qdrant = get_qdrant_client()
+                if hasattr(qdrant, "delete_collection"):
+                    await qdrant.delete_collection(canonical_collection)
         except Exception as exc:
             from backend.observability.metrics.prometheus import record_workspace_cleanup_failure
 

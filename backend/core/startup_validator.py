@@ -204,7 +204,9 @@ class StartupValidator:
         """Verify internal configuration contracts."""
         # Confirm collection naming function exists and operates
         try:
-            test_name = self.settings.qdrant.collection_name("test_tenant")
+            from backend.modules.vector.collection_resolver import resolve_collection_name
+
+            test_name = resolve_collection_name("test_tenant", settings=self.settings)
             if not test_name:
                 self._fail("QdrantSettings.collection_name returned empty string")
         except Exception as e:

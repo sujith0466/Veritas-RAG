@@ -331,9 +331,56 @@ class AIWrapperService:
                 payload={"found": len(evidence_chunks)},
             )
 
-            # Step 7 & 8: Confidence & Retry
-            # Handled internally by StreamingGroundedGenerationService in Epic 7 structure,
-            # or prepared via evidence_chunks above.
+            # Step 7 & 8: Optional Pre-Gen Confidence Gate (disabled by default until calibrated)
+            import os
+            if (
+                os.getenv("ENABLE_PRE_GEN_CONFIDENCE_GATE", "false").lower() == "true"
+                and evidence_chunks
+            ):
+                from backend.modules.confidence.schemas.confidence_dto import (
+                    ConfidenceAction,
+                    ConfidenceEvalRequestDTO,
+                )
+                from backend.modules.confidence.services.confidence_engine import ConfidenceEngine
+                from backend.modules.confidence.services.contradiction_detector import (
+                    ContradictionDetector,
+                )
+                from backend.modules.confidence.services.coverage_analyzer import CoverageAnalyzer
+                from backend.modules.confidence.services.freshness_scorer import FreshnessScorer
+                from backend.modules.reliability.schemas.reliability_dto import (
+                    ReliableCandidateDTO,
+                    ReliableRetrievalResultDTO,
+                )
+
+                conf_candidates = [
+                    ReliableCandidateDTO(
+                        chunk_id=str(c.chunk_id),
+                        document_id=str(c.document_id),
+                        document_version_id=str(c.document_version_id),
+                        tenant_id=c.tenant_id,
+                        content=c.content,
+                        score=float(c.normalized_relevance_score if c.normalized_relevance_score is not None else c.rrf_score),
+                        rank=c.final_rank,
+                        metadata=c.metadata,
+                    )
+                    for c in evidence_chunks
+                ]
+                conf_engine = ConfidenceEngine(
+                    CoverageAnalyzer(), ContradictionDetector(), FreshnessScorer()
+                )
+                conf_result = conf_engine.evaluate(
+                    ConfidenceEvalRequestDTO(
+                        query=request.query,
+                        tenant_id=str(request.tenant_id),
+                        correlation_id=correlation_id,
+                        retrieval_result=ReliableRetrievalResultDTO(
+                            candidates=conf_candidates,
+                            degraded=False,
+                        ),
+                    )
+                )
+                if conf_result.recommended_action == ConfidenceAction.ABORT:
+                    evidence_chunks = []
 
             # Step 9 & 10: Generation
             await self.event_dispatcher.dispatch(

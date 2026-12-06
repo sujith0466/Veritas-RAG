@@ -56,8 +56,15 @@ def _get_reranker_provider() -> Any:
         return _reranker_provider
     with _provider_lock:
         if _reranker_provider is None:
+            from backend.core.config import get_settings
             from backend.modules.retrieval.providers.reranker.local_reranker import LocalCrossEncoderProvider
-            _reranker_provider = LocalCrossEncoderProvider()
+
+            r_settings = get_settings().retrieval
+            _reranker_provider = LocalCrossEncoderProvider(
+                model_name=r_settings.reranker_model,
+                batch_size=r_settings.reranker_batch_size,
+                max_length=r_settings.reranker_max_length,
+            )
         return _reranker_provider
 
 

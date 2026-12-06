@@ -346,7 +346,14 @@ class EmbeddingService:
 
                         result = await manager.vectorize_batch(texts, batch_size=batch_size)
 
-                        provider_used = result.provider_metadata.get("fallback_provider", job.provider) if isinstance(result.provider_metadata, dict) else job.provider
+                        provider_used = (
+                            (
+                                result.provider_metadata.get("fallback_provider")
+                                if isinstance(result.provider_metadata, dict)
+                                else None
+                            )
+                            or job.provider
+                        )
                         from backend.modules.analytics.services.pricing import ModelPricingService
                         pricing_service = ModelPricingService()
                         cost_res = pricing_service.calculate_cost(

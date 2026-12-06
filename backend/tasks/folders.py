@@ -378,8 +378,10 @@ async def _hard_delete_folder_subtree(self, folder_id: str, workspace_id: str):
             doc_ids = list((await session.execute(doc_stmt)).scalars().all())
             vectors_deleted_ops = 0
             if doc_ids:
+                from backend.modules.vector.collection_resolver import resolve_collection_name
+
                 vec_service = VectorStorageService(session=session)
-                target_col = get_settings().qdrant.collection_name(str(ws_uuid))
+                target_col = resolve_collection_name(str(ws_uuid))
                 for d_id in doc_ids:
                     vectors_deleted_ops += await vec_service.delete_document_points(
                         document_id=d_id,

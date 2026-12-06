@@ -196,10 +196,17 @@ async def bootstrap(force: bool, seed_only: bool, verify: bool):
                         continue
 
                     # 3. Vector Sync
+                    from backend.modules.vector.collection_resolver import resolve_collection_name
+
+                    demo_tenant_id = doc_resp.json()["data"].get("tenant_id") or "demo-tenant-1"
                     print(f"Triggering vector sync for {doc_id}...")
                     sync_payload = {
                         "document_id": doc_id,
-                        "collection_name": get_settings().qdrant.collection_name(tenant_id)
+                        "collection_name": resolve_collection_name(
+                            demo_tenant_id,
+                            model_name="BAAI/bge-large-en-v1.5",
+                            dimension=1024,
+                        ),
                     }
                     resp = await client.post(f"/api/v1/vectors/sync/{version_id}", headers=headers, json=sync_payload)
                     if resp.status_code == 202:

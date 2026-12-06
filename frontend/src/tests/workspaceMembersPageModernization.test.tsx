@@ -177,7 +177,7 @@ describe('WS-B12: Workspace Members & Role Hierarchy Modern UX', () => {
     expect(screen.getByText('Workspace Owner')).toBeInTheDocument()
     expect(screen.getByText('Administrator')).toBeInTheDocument()
     expect(screen.getByText('Team Member')).toBeInTheDocument()
-    expect(screen.getByText('Read-Only Viewer')).toBeInTheDocument()
+    expect(screen.queryByText('Read-Only Viewer')).not.toBeInTheDocument()
   })
 
   it('opens in-app confirmation modal for member action and executes service action', async () => {

@@ -161,7 +161,9 @@ async def run_audit():
         if duplicate_vectors > 0:
             issues_by_severity[Severity.LOW].append((coll_name, f"Collection '{coll_name}' has {duplicate_vectors} duplicate vectors"))
 
-    estimated_destinations = [settings.qdrant.collection_name(t) for t in all_tenant_ids]
+    from backend.modules.vector.collection_resolver import resolve_collection_name
+
+    estimated_destinations = sorted({resolve_collection_name(t, settings=settings) for t in all_tenant_ids})
     issues_by_severity[Severity.INFO].append((None, f"Estimated Destination Collections needed: {len(estimated_destinations)}"))
     issues_by_severity[Severity.INFO].append((None, f"Total Unique Tenants Discovered: {len(all_tenant_ids)}"))
 

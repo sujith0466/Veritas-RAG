@@ -42,6 +42,9 @@ class IntegrityAuditor:
 
     async def verify_tenant_parity(self, tenant_id: str) -> ParityAuditDTO:
         """Count active embedded chunks in DB vs total points indexed across active Qdrant collections."""
+        if not tenant_id or not str(tenant_id).strip():
+            raise ValueError("Integrity parity audit requires a non-empty tenant_id.")
+        tenant_id = str(tenant_id).strip()
         log = logger.bind(tenant_id=tenant_id)
         log.info("Starting 1:1 count parity audit")
 
@@ -63,17 +66,31 @@ class IntegrityAuditor:
             )
             .distinct()
         )
+        from backend.modules.vector.collection_resolver import resolve_collection_name
+
         cols = (await self.session.execute(meta_stmt)).scalars().all()
-        collection_names = list(cols) if cols else [get_settings().qdrant.collection_name(tenant_id)]
+        collection_names = list(cols) if cols else [resolve_collection_name(tenant_id)]
+
+        from backend.modules.vector.providers.qdrant_provider import InvalidPayloadSchemaError
 
         qdrant_count = 0
         for col in collection_names:
+            is_shared = "_shared_" in col
             try:
-                info = await self.provider.get_collection_info(col)
-                qdrant_count += info.points_count
+                try:
+                    qdrant_count += await self.provider.count_points(
+                        col, {"tenant_id": tenant_id}
+                    )
+                except NotImplementedError:
+                    if is_shared:
+                        raise
+                    info = await self.provider.get_collection_info(col)
+                    qdrant_count += info.points_count
+            except (InvalidPayloadSchemaError, NotImplementedError):
+                raise
             except Exception as exc:
                 log.warning(
-                    "Could not fetch collection info during parity check",
+                    "Could not fetch collection count during parity check",
                     collection=col,
                     error=str(exc),
                 )

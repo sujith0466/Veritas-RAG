@@ -154,7 +154,7 @@ describe('Workstream D: Member / Viewer Join Access', () => {
     })
   })
 
-  it('WS-D / FIX-04: Header contains Workspace Join Access button for MEMBER/VIEWER, hidden for ADMIN/OWNER', async () => {
+  it('WS-D / FIX-04: Header contains Workspace Join Access button for MEMBER, hidden for ADMIN/OWNER/non-canonical roles', async () => {
     // 1. Visible for MEMBER
     useAuthStore.setState({
       user: {
@@ -172,7 +172,7 @@ describe('Workstream D: Member / Viewer Join Access', () => {
     expect(screen.getByRole('button', { name: 'Workspace Join Access' })).toBeInTheDocument()
     unmount()
 
-    // 2. Visible for VIEWER
+    // 2. Hidden for deprecated VIEWER role (canonical governance)
     useAuthStore.setState({
       user: {
         id: 'usr-viewer-1',
@@ -186,7 +186,7 @@ describe('Workstream D: Member / Viewer Join Access', () => {
       </MemoryRouter>
     )
 
-    expect(screen.getByRole('button', { name: 'Workspace Join Access' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Workspace Join Access' })).not.toBeInTheDocument()
     unmountViewer()
 
     // 3. Hidden for ADMIN

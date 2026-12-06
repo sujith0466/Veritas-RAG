@@ -33,14 +33,17 @@ class LocalCrossEncoderProvider(BaseRerankerProvider):
         model_name: str = "BAAI/bge-reranker-large",
         model: Any | None = None,
         timeout_seconds: float = 15.0,
+        batch_size: int = 16,
+        max_length: int = 512,
     ) -> None:
         self.model_name = model_name
         self._model = model
         self.timeout_seconds = timeout_seconds
+        self.batch_size = max(1, int(batch_size))
+        self.max_length = max(128, int(max_length))
         self._lock = threading.Lock()
-        # Bounded concurrency: allows up to 4 concurrent model.predict() executions
-        # gated on the event loop before entering the dedicated ThreadPoolExecutor(4).
-        self._inference_lock = threading.Semaphore(4)
+        # Bounded concurrency: serialize CPU inference on 8 GB hosts to prevent RAM/thread thrashing
+        self._inference_lock = threading.Semaphore(2)
         self._async_semaphores: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = weakref.WeakKeyDictionary()
 
     def _get_async_semaphore(self) -> asyncio.Semaphore:
@@ -68,7 +71,7 @@ class LocalCrossEncoderProvider(BaseRerankerProvider):
                 ) from exc
 
             try:
-                self._model = CrossEncoder(self.model_name)
+                self._model = CrossEncoder(self.model_name, max_length=self.max_length)
                 return self._model
             except Exception as exc:
                 raise RerankerTimeoutError(
@@ -81,7 +84,15 @@ class LocalCrossEncoderProvider(BaseRerankerProvider):
 
         # Serialize inference to prevent CPU thrashing/contention under heavy concurrent load
         with self._inference_lock:
-            scores = model.predict(pairs)
+            try:
+                scores = model.predict(
+                    pairs,
+                    batch_size=self.batch_size,
+                    show_progress_bar=False,
+                )
+            except TypeError:
+                # Compatibility with lightweight mock models in unit tests
+                scores = model.predict(pairs)
 
         return [float(s) for s in scores]
 

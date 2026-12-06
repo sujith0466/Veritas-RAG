@@ -311,3 +311,49 @@ def run_chat_retention_sweep_task(self) -> dict:
             except Exception:
                 pass
         raise self.retry(exc=exc, countdown=300)
+
+
+async def _run_evaluation_retention_sweep(retention_days: int = 90) -> dict:
+    """Purge expired non-baseline evaluation runs while preserving pinned baselines."""
+    from backend.modules.evaluation.models.evaluation_log import EvaluationRunORM
+
+    cutoff = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(
+        days=retention_days
+    )
+    session_factory = get_session_factory()
+    async with session_factory() as session:
+        stmt = delete(EvaluationRunORM).where(
+            EvaluationRunORM.is_baseline.is_(False),
+            EvaluationRunORM.created_at < cutoff,
+        )
+        res = await session.execute(stmt)
+        await session.commit()
+        return {"deleted_evaluation_runs": int(res.rowcount or 0)}
+
+
+@celery_app.task(
+    name="backend.tasks.retention.run_evaluation_retention_sweep_task",
+    bind=True,
+    queue="retention",
+    max_retries=3,
+    default_retry_delay=300,
+    acks_late=True,
+    reject_on_worker_lost=True,
+)
+def run_evaluation_retention_sweep_task(self, retention_days: int = 90) -> dict:
+    """Celery task entry point for Enterprise-4 evaluation run retention sweep."""
+    try:
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_closed():
+                loop = asyncio.new_event_loop()
+                asyncio.set_event_loop(loop)
+        except RuntimeError:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+
+        with rls_context_scope(bypass=True):
+            return loop.run_until_complete(_run_evaluation_retention_sweep(retention_days))
+    except Exception as exc:
+        logger.error("Evaluation retention sweep task failed: %s", exc)
+        raise self.retry(exc=exc, countdown=300)

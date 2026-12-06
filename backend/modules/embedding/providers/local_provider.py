@@ -42,6 +42,9 @@ class LocalEmbeddingProvider(BaseEmbeddingProvider):
                 f"Supported models: {sorted(LOCAL_MODEL_DIMENSIONS)}"
             )
         self._offline = offline if offline is not None else settings.app.is_testing
+        import os
+
+        self._encode_batch_size = max(1, int(os.getenv("LOCAL_EMBEDDING_BATCH_SIZE", "32")))
         self._st_model: Any | None = None
         self._st_attempted = False
         import threading
@@ -124,7 +127,15 @@ class LocalEmbeddingProvider(BaseEmbeddingProvider):
     def _encode_sync(self, texts: list[str]) -> list[list[float]]:
         model = self._get_or_load_model()
         if model is not None:
-            raw_vecs = model.encode(texts, normalize_embeddings=True)
+            try:
+                raw_vecs = model.encode(
+                    texts,
+                    batch_size=self._encode_batch_size,
+                    normalize_embeddings=True,
+                    show_progress_bar=False,
+                )
+            except TypeError:
+                raw_vecs = model.encode(texts, normalize_embeddings=True)
             return [
                 vec.tolist() if hasattr(vec, "tolist") else list(vec)
                 for vec in raw_vecs
@@ -152,10 +163,18 @@ class LocalEmbeddingProvider(BaseEmbeddingProvider):
         )
 
     async def embed_query(self, text: str) -> list[float]:
-        """Generate single vector embedding for a query string."""
+        """Generate single vector embedding for a query string (with optional BGE asymmetric prefix)."""
         if not text or not text.strip():
             raise InvalidInputError(
                 "Empty query string provided to LocalEmbeddingProvider."
             )
-        res = await self.embed_documents([text])
+        import os
+
+        query_text = text
+        if (
+            "bge-" in self._model.lower()
+            and os.getenv("ENABLE_BGE_QUERY_PREFIX", "true").lower() == "true"
+        ):
+            query_text = f"Represent this sentence for searching relevant passages: {text}"
+        res = await self.embed_documents([query_text])
         return res.embeddings[0]

@@ -636,6 +636,36 @@ def record_redis_command_duration(command: str, duration_seconds: float) -> None
     REDIS_COMMAND_DURATION_SECONDS.labels(command=command).observe(duration_seconds)
 
 
+# ── 16. Enterprise-4 RAG Evaluation & Regression Metrics ──────────────────────
+
+EVAL_RUNS_TOTAL = Counter(
+    "raguard_eval_runs_total",
+    "Total RAG evaluation runs executed.",
+    ["status", "suite"],
+)
+
+EVAL_METRIC_SCORE = Gauge(
+    "raguard_eval_metric_score",
+    "Latest RAG evaluation metric score by metric name and suite.",
+    ["metric", "suite"],
+)
+
+EVAL_REGRESSION_FAILURES_TOTAL = Counter(
+    "raguard_eval_regression_failures_total",
+    "Total RAG evaluation regression gate failures.",
+    ["suite", "metric"],
+)
+
+
+def record_eval_run(suite: str, status: str, metrics: dict[str, float] | None = None) -> None:
+    """Record evaluation run outcome and bounded metric gauges."""
+    EVAL_RUNS_TOTAL.labels(status=status, suite=suite).inc()
+    if metrics:
+        for metric_name, val in metrics.items():
+            if isinstance(val, (int, float)):
+                EVAL_METRIC_SCORE.labels(metric=metric_name, suite=suite).set(float(val))
+
+
 def get_metrics_output() -> bytes:
     """Return the raw Prometheus text-format metrics buffer."""
     return generate_latest(REGISTRY)

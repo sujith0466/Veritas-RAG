@@ -38,9 +38,11 @@ class NamespaceResolver:
         except Exception as redis_err:
             logger.warning("Redis unavailable during namespace cache read; falling back to deterministic collection", error=str(redis_err))
 
-        # 2. Construct canonical collection name (1:1 mapping as per Q3 Option A)
+        # 2. Construct canonical collection name (1:1 or shared model-versioned mapping)
         from backend.core.config import get_settings
-        collection_name = get_settings().qdrant.collection_name(str(tenant_id))
+        from backend.modules.vector.collection_resolver import resolve_collection_name
+
+        collection_name = resolve_collection_name(str(tenant_id), settings=get_settings())
 
         # 3. Validate existence via Qdrant ping
         collection_exists = True

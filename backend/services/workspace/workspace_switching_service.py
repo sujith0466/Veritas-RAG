@@ -169,7 +169,10 @@ class WorkspaceSwitchingService:
         )
         session.add(user_session)
 
-        # 8. Audit logging
+        # 8. Audit logging (bind target workspace RLS context after membership verification)
+        from backend.database.rls import apply_rls_context
+
+        await apply_rls_context(session, tenant_id=str(ws.id), user_id=str(user_id))
         audit_log = AuditLog(
             tenant_id=ws.id,
             action="workspace.context.switched",

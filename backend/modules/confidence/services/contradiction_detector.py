@@ -49,7 +49,9 @@ class ContradictionDetector:
             words2 = set(re.findall(r"\b[a-z]{4,}\b", c2.content.lower()))
 
             word_overlap = len(words1.intersection(words2))
-            if word_overlap > 1 and e1 and e2 and e1 != e2:
+            union_size = len(words1.union(words2)) or 1
+            jaccard = word_overlap / union_size
+            if word_overlap >= 4 and jaccard >= 0.25 and e1 and e2 and e1 != e2:
                 # Potential conflict in specific numbers/dates while discussing the same topic
                 conflict_score = 0.5
                 max_conflict_score = max(max_conflict_score, conflict_score)

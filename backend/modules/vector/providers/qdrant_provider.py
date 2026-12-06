@@ -155,6 +155,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             return True
         except DimensionMismatchError:
             raise
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             if "already exists" in str(exc).lower():
                 log.debug("Collection creation race condition: Collection already exists")
@@ -185,11 +187,18 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             )
 
             async def _create_one(field: str) -> None:
-                schema = (
-                    qdrant_models.PayloadSchemaType.DATETIME
-                    if field == "created_at"
-                    else qdrant_models.PayloadSchemaType.KEYWORD
-                )
+                if field == "created_at":
+                    schema: Any = qdrant_models.PayloadSchemaType.DATETIME
+                elif field == "tenant_id" and "_shared_" in collection_name:
+                    try:
+                        schema = qdrant_models.KeywordIndexParams(
+                            type=qdrant_models.KeywordIndexType.KEYWORD,
+                            is_tenant=True,
+                        )
+                    except Exception:
+                        schema = qdrant_models.PayloadSchemaType.KEYWORD
+                else:
+                    schema = qdrant_models.PayloadSchemaType.KEYWORD
                 try:
                     await self.client.create_payload_index(
                         collection_name=collection_name,
@@ -213,6 +222,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             try:
                 await asyncio.gather(*(_create_one(f) for f in pending_fields))
                 return True
+            except InvalidPayloadSchemaError:
+                raise
             except Exception as exc:
                 log.error("Failed to create payload indexes in Qdrant", error=str(exc))
                 raise QdrantConnectionError(
@@ -251,6 +262,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
 
             log.debug("Successfully upserted point batch into Qdrant")
             return len(points)
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             log.error("Qdrant point batch upsert failed", error=err_str)
@@ -279,6 +292,18 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 message=f"Qdrant connection or transport failure during point upsert: {exc}",
                 detail={"collection_name": collection_name, "error": str(exc)},
             ) from exc
+
+    @staticmethod
+    def _require_shared_tenant_filter(
+        collection_name: str, filter_conditions: dict[str, Any] | None
+    ) -> None:
+        if "_shared_" in collection_name and not str(
+            (filter_conditions or {}).get("tenant_id") or ""
+        ).strip():
+            raise InvalidPayloadSchemaError(
+                message=f"Shared collection '{collection_name}' requires explicit tenant_id filter.",
+                detail={"collection_name": collection_name},
+            )
 
     def _build_filter_conditions(
         self, filter_conditions: dict[str, Any]
@@ -364,6 +389,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
         filter_conditions: dict[str, Any],
     ) -> int:
         """Update payload fields in-place for points matching filter conditions (`OPT-6`)."""
+        self._require_shared_tenant_filter(collection_name, filter_conditions)
         if not payload or not filter_conditions:
             return 0
 
@@ -382,6 +408,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 wait=True,
             )
             return getattr(result, "operation_id", 1)
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             if "not found" in err_str:
@@ -403,6 +431,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
         filter_conditions: dict[str, Any],
     ) -> int:
         """Delete specific payload keys in-place for points matching filter conditions (`P3-N14`)."""
+        self._require_shared_tenant_filter(collection_name, filter_conditions)
         if not keys or not filter_conditions:
             return 0
         must_conditions = self._build_filter_conditions(filter_conditions)
@@ -419,6 +448,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 wait=True,
             )
             return getattr(result, "operation_id", 1)
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             if "not found" in err_str:
@@ -439,6 +470,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
         filter_conditions: dict[str, Any],
     ) -> set[str]:
         """Return payload keys present on the first matching point, or empty set."""
+        self._require_shared_tenant_filter(collection_name, filter_conditions)
         must_conditions = self._build_filter_conditions(filter_conditions)
         if not must_conditions:
             return set()
@@ -462,6 +494,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
         filter_conditions: dict[str, Any],
     ) -> int:
         """Delete points matching exact payload keyword conditions (`ADR-M3-001`)."""
+        self._require_shared_tenant_filter(collection_name, filter_conditions)
         if not filter_conditions:
             return 0
 
@@ -483,6 +516,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             )
             log.info("Successfully deleted points matching payload filter conditions")
             return getattr(result, "operation_id", 1)
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             log.error("Failed to delete points by payload filter", error=err_str)
@@ -524,17 +559,51 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 ),
                 vector_dimension=dimension,
             )
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             if "not found" in err_str or "doesn't exist" in err_str:
                 self._initialized_collections.pop(collection_name, None)
-                self._initialized_indexes.pop(collection_name, None)
                 raise CollectionNotFoundError(
-                    message=f"Collection '{collection_name}' does not exist in Qdrant cluster.",
+                    message=f"Collection '{collection_name}' not found.",
                     detail={"collection_name": collection_name},
                 ) from exc
             raise QdrantConnectionError(
-                message=f"Failed to retrieve collection info for '{collection_name}': {exc}",
+                message=f"Qdrant failure during get_collection_info: {exc}",
+                detail={"collection_name": collection_name, "error": str(exc)},
+            ) from exc
+
+    async def count_points(
+        self,
+        collection_name: str,
+        filter_conditions: dict[str, Any] | None = None,
+    ) -> int:
+        """Return exact point count matching payload filters; fail closed without tenant_id on shared collections."""
+        self._require_shared_tenant_filter(collection_name, filter_conditions)
+        must_conditions = self._build_filter_conditions(filter_conditions or {})
+        count_filter = qdrant_models.Filter(must=must_conditions) if must_conditions else None
+        try:
+            res = await self._retry_qdrant(
+                lambda: self.client.count(
+                    collection_name=collection_name,
+                    count_filter=count_filter,
+                    exact=True,
+                )
+            )
+            return int(getattr(res, "count", 0) or 0)
+        except InvalidPayloadSchemaError:
+            raise
+        except Exception as exc:
+            err_str = str(exc).lower()
+            if "not found" in err_str or "doesn't exist" in err_str:
+                self._initialized_collections.pop(collection_name, None)
+                raise CollectionNotFoundError(
+                    message=f"Collection '{collection_name}' not found during point count.",
+                    detail={"collection_name": collection_name},
+                ) from exc
+            raise QdrantConnectionError(
+                message=f"Qdrant failure during count_points: {exc}",
                 detail={"collection_name": collection_name, "error": str(exc)},
             ) from exc
 
@@ -578,15 +647,30 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
         filter_conditions: dict[str, Any],
         limit: int = 50,
         offset: int | None = None,
+        hnsw_ef: int | None = None,
+        quantization_rescore: bool = True,
+        quantization_oversampling: float = 2.0,
     ) -> list[dict[str, Any]]:
         """Search for approximate nearest neighbors in Qdrant with exact payload filtering and pagination offset."""
         log = logger.bind(
             collection_name=collection_name, filter=filter_conditions, limit=limit, offset=offset
         )
         try:
+            import os
+
+            self._require_shared_tenant_filter(collection_name, filter_conditions)
+
             must_conditions = self._build_filter_conditions(filter_conditions)
             filter_selector = (
                 qdrant_models.Filter(must=must_conditions) if must_conditions else None
+            )
+            resolved_ef = hnsw_ef if hnsw_ef is not None else int(os.getenv("QDRANT_SEARCH_HNSW_EF", "64"))
+            search_params = qdrant_models.SearchParams(
+                hnsw_ef=resolved_ef,
+                quantization=qdrant_models.QuantizationSearchParams(
+                    rescore=quantization_rescore,
+                    oversampling=quantization_oversampling,
+                ),
             )
 
             start = time.perf_counter()
@@ -595,6 +679,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                     collection_name=collection_name,
                     query_vector=query_vector,
                     query_filter=filter_selector,
+                    search_params=search_params,
                     limit=limit,
                     offset=offset,
                     with_payload=True,
@@ -618,6 +703,8 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 hits_count=len(candidates),
             )
             return candidates
+        except InvalidPayloadSchemaError:
+            raise
         except Exception as exc:
             err_str = str(exc).lower()
             log.error("Failed to execute dense search in Qdrant", error=err_str)

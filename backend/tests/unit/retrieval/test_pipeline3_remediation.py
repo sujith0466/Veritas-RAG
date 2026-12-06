@@ -340,10 +340,10 @@ def test_p3_n03_and_p3_n12_rbac_circuit_breaker_bm25_and_vector_routes():
     from backend.main import create_app
 
     app = create_app()
-    viewer = UserContext(
+    member = UserContext(
         id=uuid.uuid4(),
-        email="viewer@example.com",
-        role=Role.VIEWER,
+        email="member@example.com",
+        role=Role.MEMBER,
         tenant_id=str(uuid.uuid4()),
         is_active=True,
         is_verified=True,
@@ -366,9 +366,9 @@ def test_p3_n03_and_p3_n12_rbac_circuit_breaker_bm25_and_vector_routes():
     with patch("backend.core.middleware.admission_control.get_redis_client", return_value=mock_redis):
         client = TestClient(app)
 
-        # VIEWER blocked on circuit breaker, bm25/reindex, and vectors/delete
-        app.dependency_overrides[get_current_user] = lambda: viewer
-        app.dependency_overrides[get_optional_user] = lambda: viewer
+        # MEMBER blocked on circuit breaker, bm25/reindex, and vectors/delete
+        app.dependency_overrides[get_current_user] = lambda: member
+        app.dependency_overrides[get_optional_user] = lambda: member
         assert client.get("/api/v1/reliability/circuit-breakers/qdrant_hybrid").status_code == 403
         assert client.post("/api/v1/reliability/circuit-breakers/openrouter/reset").status_code == 403
         assert client.post("/api/v1/retrieval/bm25/reindex").status_code == 403

@@ -117,13 +117,37 @@ async def sync_document_vectors(
                 detail="Document or version not found in active tenant.",
             )
 
-        canonical_col = get_settings().qdrant.collection_name(tenant_id)
-        if request_dto.collection_name and request_dto.collection_name != canonical_col:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Cross-tenant collection override is forbidden.",
+        from backend.modules.vector.collection_resolver import (
+            resolve_collection_name,
+            validate_collection_access,
+        )
+        from backend.modules.vector.models.vector_metadata import VectorIndexMetadata
+
+        canonical_col = resolve_collection_name(tenant_id)
+        if request_dto.collection_name:
+            meta_stmt = (
+                select(VectorIndexMetadata.collection_name)
+                .where(
+                    VectorIndexMetadata.tenant_id == tenant_id,
+                    VectorIndexMetadata.is_deleted.is_(False),
+                )
+                .distinct()
             )
-        target_col = canonical_col
+            known_cols = (await session.execute(meta_stmt)).scalars().all()
+            try:
+                validate_collection_access(
+                    request_dto.collection_name,
+                    tenant_id,
+                    known_tenant_collections=known_cols,
+                )
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Cross-tenant collection override is forbidden.",
+                ) from exc
+            target_col = request_dto.collection_name
+        else:
+            target_col = canonical_col
         metadata = await repo.get_or_create_metadata(
             tenant_id=tenant_id,
             document_id=request_dto.document_id,

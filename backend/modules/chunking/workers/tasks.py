@@ -13,6 +13,7 @@ import structlog
 
 from backend.cache.locks import LockAcquisitionError, acquire_lock
 from backend.database.engine import get_session_factory
+from backend.database.rls import reset_rls_context, set_rls_context
 from backend.document.models import DocumentEventLog
 from backend.modules.chunking.events import EVENT_CHUNKING_FAILED, create_chunk_event
 from backend.modules.chunking.schemas.errors import ErrorSeverity, get_error_severity
@@ -72,6 +73,7 @@ async def _async_process_chunking(
     overlap_characters: int,
 ) -> dict[str, Any]:
     lock_key = f"chunking:{version_id}"
+    rls_tok = set_rls_context(tenant_id=tenant_id)
     try:
         async with acquire_lock(lock_key, timeout=350, acquire_timeout=5):
             session_factory = get_session_factory()
@@ -192,5 +194,6 @@ async def _async_process_chunking(
 
                     raise exc
     finally:
+        reset_rls_context(rls_tok)
         from backend.cache.client import disconnect_redis_pool
         await disconnect_redis_pool()

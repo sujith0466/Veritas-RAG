@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { WebhookSettings } from '../pages/settings/WebhookSettings'
 import { PrivacySettings } from '../pages/settings/PrivacySettings'
+import { apiClient } from '@/api/client'
 
 // Mock toast and authStore
 vi.mock('@/hooks/useToast', () => ({
@@ -28,58 +29,49 @@ vi.mock('@/stores/authStore', () => ({
 describe('Modernized WebhookSettings Component', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    global.fetch = vi.fn().mockImplementation((url: string) => {
+    vi.spyOn(apiClient, 'get').mockImplementation((url: string) => {
       const u = url.split('?')[0]
       if (u.endsWith('/webhooks/events')) {
         return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve([
-              {
-                category: 'Document Intelligence',
-                events: [{ id: 'document.uploaded', name: 'Document Uploaded' }],
-              },
-            ]),
-        })
+          data: [
+            {
+              category: 'Document Intelligence',
+              events: [{ id: 'document.uploaded', name: 'Document Uploaded' }],
+            },
+          ],
+        } as any)
       }
       if (u.endsWith('/webhooks/logs')) {
         return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              items: [
-                {
-                  id: 'log_1',
-                  target: 'https://api.example.com/webhook',
-                  status: 'SUCCESS',
-                  attempt_count: 1,
-                  created_at: new Date().toISOString(),
-                  event_type: 'document.uploaded',
-                },
-              ],
-              total: 1,
-            }),
-        })
+          data: {
+            items: [
+              {
+                id: 'log_1',
+                target: 'https://api.example.com/webhook',
+                status: 'SUCCESS',
+                attempt_count: 1,
+                created_at: new Date().toISOString(),
+                event_type: 'document.uploaded',
+              },
+            ],
+            total: 1,
+          },
+        } as any)
       }
       if (u.endsWith('/webhooks')) {
         return Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve([
-              {
-                id: 'wh_1',
-                endpoint_url: 'https://api.example.com/webhook',
-                events: ['*'],
-                is_active: true,
-                created_at: new Date().toISOString(),
-              },
-            ]),
-        })
+          data: [
+            {
+              id: 'wh_1',
+              endpoint_url: 'https://api.example.com/webhook',
+              events: ['*'],
+              is_active: true,
+              created_at: new Date().toISOString(),
+            },
+          ],
+        } as any)
       }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({}),
-      })
+      return Promise.resolve({ data: {} } as any)
     })
   })
 

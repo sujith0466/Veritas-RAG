@@ -25,15 +25,24 @@ async def verify_sync():
     # Then we will call archive_document and verify they are removed.
 
     async with factory() as session:
-        vector_service = VectorStorageService(session=session)
-        col_name = settings.qdrant.collection_name(tenant_id)
-
-        # Ensure collection exists
-        await vector_service.provider.client.recreate_collection(
-            collection_name=col_name,
-            vectors_config={"size": 1536, "distance": "Cosine"}
+        from backend.modules.vector.collection_resolver import (
+            resolve_collection_name,
+            resolve_configured_embedding_spec,
         )
-        logger.info("Created Qdrant collection", collection=col_name)
+        from backend.modules.vector.schemas.payload import CollectionConfigDTO
+
+        vector_service = VectorStorageService(session=session)
+        _, dim = resolve_configured_embedding_spec(settings)
+        col_name = resolve_collection_name(tenant_id, settings=settings)
+
+        # Ensure collection exists without destructive recreate
+        await vector_service.provider.ensure_collection(
+            CollectionConfigDTO(collection_name=col_name, dimension=dim)
+        )
+        await vector_service.provider.create_payload_indexes(
+            col_name, ["tenant_id", "document_id", "document_version_id"]
+        )
+        logger.info("Ensured Qdrant collection", collection=col_name, dimension=dim)
 
         # Create a mock document in DB
         from backend.document.models import Document, DocumentVersion
@@ -81,17 +90,22 @@ async def verify_sync():
             points=[
                 PointStruct(
                     id=point_id,
-                    vector=[0.1] * 1536,
+                    vector=[0.1] * dim,
                     payload={"tenant_id": tenant_id, "document_id": str(doc_id), "document_version_id": str(ver_id)}
                 )
             ]
         )
         logger.info("Inserted point into Qdrant", point_id=point_id)
 
-        # Verify point exists
+        # Verify point exists (tenant-scoped filter)
         res = await vector_service.provider.client.scroll(
             collection_name=col_name,
-            scroll_filter={"must": [{"key": "document_id", "match": {"value": str(doc_id)}}]}
+            scroll_filter={
+                "must": [
+                    {"key": "tenant_id", "match": {"value": tenant_id}},
+                    {"key": "document_id", "match": {"value": str(doc_id)}},
+                ]
+            },
         )
         assert len(res[0]) == 1
         logger.info("Verified point exists in Qdrant")
@@ -112,10 +126,15 @@ async def verify_sync():
         await vector_service.remove_archived_document_vectors(doc_id, tenant_id)
         logger.info("Ran vector cleanup logic")
 
-        # Verify point removed
+        # Verify point removed (tenant-scoped filter)
         res = await vector_service.provider.client.scroll(
             collection_name=col_name,
-            scroll_filter={"must": [{"key": "document_id", "match": {"value": str(doc_id)}}]}
+            scroll_filter={
+                "must": [
+                    {"key": "tenant_id", "match": {"value": tenant_id}},
+                    {"key": "document_id", "match": {"value": str(doc_id)}},
+                ]
+            },
         )
         assert len(res[0]) == 0
         logger.info("Verified point REMOVED from Qdrant successfully!")
