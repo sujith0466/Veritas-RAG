@@ -64,6 +64,21 @@ services:
           cpus: "1.0"
           memory: 1G
 
+  celery-beat:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.backend.prod
+      target: production
+    environment:
+      APP_ENVIRONMENT: production
+      APP_DEBUG: "false"
+    command: ["celery", "-A", "backend.tasks.celery_app", "beat", "--loglevel=info"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
   frontend:
     build:
       context: ../..

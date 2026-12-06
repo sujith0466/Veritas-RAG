@@ -120,7 +120,7 @@ spec:
             - -c
             - |
               set -eu
-              COLLECTIONS=$(curl -fsS http://raguard-qdrant:6333/collections | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+              COLLECTIONS=$(curl -fsS http://raguard-qdrant:6333/collections | tr ',' '\n' | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
               for col in $COLLECTIONS; do
                 curl -fsS -X POST "http://raguard-qdrant:6333/collections/${col}/snapshots" -o "/backup/qdrant_${col}_$(date +%Y%m%d).json"
               done

@@ -15,6 +15,8 @@ services:
     environment:
       - ENVIRONMENT=production
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@postgres:5432/${POSTGRES_DB:-raguard_db}
+      - USE_PGBOUNCER=${USE_PGBOUNCER:-true}
+      - PGBOUNCER_URL=${PGBOUNCER_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@pgbouncer:5432/${POSTGRES_DB:-raguard_db}}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -33,11 +35,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -67,6 +73,8 @@ services:
       - ENVIRONMENT=production
       - PYTHONPATH=/app
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@postgres:5432/${POSTGRES_DB:-raguard_db}
+      - USE_PGBOUNCER=${USE_PGBOUNCER:-true}
+      - PGBOUNCER_URL=${PGBOUNCER_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@pgbouncer:5432/${POSTGRES_DB:-raguard_db}}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -82,11 +90,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -111,6 +123,8 @@ services:
       - ENVIRONMENT=production
       - PYTHONPATH=/app
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@postgres:5432/${POSTGRES_DB:-raguard_db}
+      - USE_PGBOUNCER=${USE_PGBOUNCER:-true}
+      - PGBOUNCER_URL=${PGBOUNCER_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@pgbouncer:5432/${POSTGRES_DB:-raguard_db}}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -120,11 +134,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -133,6 +151,12 @@ services:
         reservations:
           cpus: "0.1"
           memory: "256M"
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A backend.tasks.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q OK"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   worker-embeddings:
     image: veritas-rag:1.0.0
@@ -143,6 +167,8 @@ services:
       - ENVIRONMENT=production
       - PYTHONPATH=/app
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@postgres:5432/${POSTGRES_DB:-raguard_db}
+      - USE_PGBOUNCER=${USE_PGBOUNCER:-true}
+      - PGBOUNCER_URL=${PGBOUNCER_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@pgbouncer:5432/${POSTGRES_DB:-raguard_db}}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -152,11 +178,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -165,6 +195,12 @@ services:
         reservations:
           cpus: "0.1"
           memory: "512M"
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A backend.tasks.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q OK"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   worker-maintenance:
     image: veritas-rag:1.0.0
@@ -175,6 +211,8 @@ services:
       - ENVIRONMENT=production
       - PYTHONPATH=/app
       - DATABASE_URL=postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@postgres:5432/${POSTGRES_DB:-raguard_db}
+      - USE_PGBOUNCER=${USE_PGBOUNCER:-true}
+      - PGBOUNCER_URL=${PGBOUNCER_URL:-postgresql+asyncpg://${POSTGRES_APP_USER:-raguard_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}}@pgbouncer:5432/${POSTGRES_DB:-raguard_db}}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/1
       - CELERY_RESULT_BACKEND=redis://redis:6379/2
@@ -184,11 +222,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      pgbouncer:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     deploy:
       resources:
         limits:
@@ -197,6 +239,12 @@ services:
         reservations:
           cpus: "0.05"
           memory: "128M"
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A backend.tasks.celery_app inspect ping -d celery@$$HOSTNAME --timeout=5 | grep -q OK"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
   beat:
     build:
@@ -406,8 +454,28 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
-      - ./infrastructure/monitoring/prometheus/rules:/etc/prometheus/rules
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/prometheus/rules:/etc/prometheus/rules:ro
+      - ${METRICS_AUTH_TOKEN_FILE:-./infrastructure/monitoring/prometheus/metrics_auth_token.example}:/etc/prometheus/metrics_auth_token:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: "256M"
+    profiles:
+      - observability
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./infrastructure/monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: "128M"
     profiles:
       - observability
 

@@ -65,3 +65,22 @@ async def get_prometheus_metrics() -> Response:
     output = get_metrics_output()
     content_type = get_metrics_content_type()
     return Response(content=output, media_type=content_type)
+
+
+@router.post(
+    "/api/v1/webhooks/alertmanager",
+    summary="Alertmanager Webhook Receiver",
+    description="Authenticated webhook receiver for Prometheus Alertmanager firing/resolved notifications.",
+    dependencies=[Depends(require_metrics_access)],
+)
+async def receive_alertmanager_webhook(payload: dict) -> dict[str, str]:
+    """Log Alertmanager firing/resolved notifications without exposing tenant payloads."""
+    import structlog
+
+    alerts = payload.get("alerts") or []
+    structlog.get_logger(__name__).warning(
+        "alertmanager_webhook_received",
+        status=str(payload.get("status", "unknown")),
+        alert_count=len(alerts) if isinstance(alerts, list) else 0,
+    )
+    return {"status": "accepted"}

@@ -544,6 +544,20 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                 dispatcher = get_dispatcher()
                 await dispatcher.publish(proc_payload, await_delivery=True)
 
+                try:
+                    from backend.document.metrics.job_metrics import (
+                        JOB_COMPLETED_TOTAL,
+                        STEP_DURATION_SECONDS,
+                    )
+
+                    JOB_COMPLETED_TOTAL.labels(queue="ingestion").inc()
+                    for sm in stage_metrics:
+                        STEP_DURATION_SECONDS.labels(step=sm.step_name).observe(
+                            max(0.0, sm.duration_ms / 1000.0)
+                        )
+                except Exception:
+                    pass
+
                 logger.info(
                     "Document processing completed successfully",
                     document_id=str(doc.id),
