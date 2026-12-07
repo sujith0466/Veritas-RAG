@@ -27,7 +27,7 @@ services:
   worker:
     build:
       target: builder
-    command: ["watchfiles", "celery -A backend.tasks.celery_app worker -l info -Q ingestion,indexing,embeddings,retrieval,default,retention,webhooks,high,medium,folders.critical,folders.purge,jobs.high,jobs.default,health -c 1", "backend"]
+    command: ["watchfiles", "celery -A backend.tasks.celery_app worker -l info -Q ingestion,indexing,embeddings,retrieval,default,retention,webhooks,high,medium,folders.critical,folders.purge,jobs.high,jobs.default,jobs.dlq,health,evaluation,ai -c 1", "backend"]
     deploy:
       resources:
         limits:

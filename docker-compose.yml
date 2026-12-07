@@ -409,7 +409,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:6333/readyz || exit 1"]
+      test: ["CMD", "perl", "-MIO::Socket::INET", "-e", "my $$s=IO::Socket::INET->new('127.0.0.1:6333') or exit 1; print $$s \"GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\"; my $$r=<$$s>; exit($$r =~ /200/ ? 0 : 1)"]
       interval: 10s
       timeout: 5s
       retries: 5

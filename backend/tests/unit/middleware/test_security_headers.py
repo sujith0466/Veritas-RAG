@@ -102,7 +102,8 @@ async def test_security_headers_non_api_route_csp():
         csp = response.headers["Content-Security-Policy"]
         assert "default-src 'self'" in csp
         assert "frame-ancestors 'none'" in csp
-        assert "script-src 'self'" in csp
+        assert "script-src 'self';" in csp
+        assert "'unsafe-eval'" not in csp
 
         # No automatic no-store on static/landing routes
         assert "no-store" not in response.headers.get("Cache-Control", "")

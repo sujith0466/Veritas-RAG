@@ -77,13 +77,34 @@ def do_run_migrations(connection: Connection) -> None:
         context.run_migrations()
 
 
+def normalize_async_alembic_url(raw_url: str) -> str:
+    """Normalize PostgreSQL URLs to use asyncpg for Alembic's async engine."""
+    cleaned = (raw_url or "").strip()
+    if not cleaned:
+        raise ValueError(
+            "Alembic database URL is empty; configure ALEMBIC_DATABASE_URL or DATABASE_URL."
+        )
+    lowered = cleaned.lower()
+    if lowered.startswith("postgresql+asyncpg://"):
+        return "postgresql+asyncpg://" + cleaned[len("postgresql+asyncpg://") :]
+    for prefix in ("postgresql+psycopg2://", "postgresql://", "postgres://"):
+        if lowered.startswith(prefix):
+            return "postgresql+asyncpg://" + cleaned[len(prefix) :]
+    scheme = cleaned.split("://", 1)[0] if "://" in cleaned else "<missing>"
+    raise ValueError(
+        f"Unsupported Alembic database URL scheme '{scheme}'; expected postgresql:// or postgresql+asyncpg://."
+    )
+
+
 async def run_async_migrations() -> None:
     """In this scenario we need to create an Engine
     and associate a connection with the context.
     """
     settings = get_settings().database
     configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = settings.alembic_url or settings.url
+    configuration["sqlalchemy.url"] = normalize_async_alembic_url(
+        settings.alembic_url or settings.url
+    )
 
     connectable = async_engine_from_config(
         configuration,

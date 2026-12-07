@@ -68,12 +68,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             # General / Frontend CSP
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                "script-src 'self'; "
                 "style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data: https:; "
                 "font-src 'self' data:; "
                 "connect-src 'self' ws: wss: http: https:; "
-                "frame-ancestors 'none';"
+                "frame-ancestors 'none'; object-src 'none'; base-uri 'self';"
             )
 
         if self._is_production:
