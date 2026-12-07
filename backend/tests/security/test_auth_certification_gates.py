@@ -64,7 +64,7 @@ async def _seed_verified_user(email: str, role: str = "member", workspace_name: 
         member = WorkspaceMember(
             workspace_id=ws_id,
             user_id=user_id,
-            role=role.upper() if role.upper() in {"OWNER", "ADMIN", "MEMBER", "VIEWER"} else WorkspaceRole.MEMBER.value,
+            role=role.upper() if role.upper() in {"OWNER", "ADMIN", "MEMBER"} else WorkspaceRole.MEMBER.value,
             status=MemberStatus.ACTIVE.value,
             is_deleted=False,
         )
@@ -92,19 +92,19 @@ async def register_and_login(client: AsyncClient, email: str, role: str = "membe
 
 @pytest.mark.asyncio
 async def test_gate_g7_all_nine_roles():
-    """G7: Verify all 9 canonical roles are recognized and enforced."""
+    """G7: Verify all 8 canonical roles are recognized and VIEWER is removed."""
+    assert not hasattr(Role, "VIEWER")
     canonical_roles = [
         Role.OWNER,
         Role.ADMIN,
         Role.MEMBER,
         Role.ENGINEER,
         Role.ANALYST,
-        Role.VIEWER,
         Role.PLATFORM_ADMIN,
         Role.PLATFORM_SUPPORT,
         Role.PLATFORM_AUDITOR,
     ]
-    assert len(canonical_roles) == 9
+    assert len(canonical_roles) == 8
     for r in canonical_roles:
         assert isinstance(r.value, str)
 

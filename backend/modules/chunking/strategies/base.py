@@ -286,6 +286,106 @@ def enforce_token_budget(
     return out
 
 
+def build_hierarchical_chunks(
+    parent_dtos: list[ChunkDTO],
+    child_max_tokens: int,
+    child_overlap_tokens: int = 0,
+    model_name: str | None = None,
+    parent_max_tokens: int = 750,
+    special_tokens_reserve: int = 2,
+) -> list[ChunkDTO]:
+    """Convert flat/structural chunks into a 2-tier parent-child hierarchy.
+
+    Parent chunks (`chunk_role="parent"`, `is_indexable=False`) group adjacent blocks up to
+    `parent_max_tokens` for rich LLM context. Child chunks (`chunk_role="child"`,
+    `is_indexable=True`) enforce `child_max_tokens` for precise vector retrieval and
+    reference their parent via `parent_temp_id`.
+    """
+    if not parent_dtos:
+        return []
+
+    effective_parent_cap = max(child_max_tokens * 2, parent_max_tokens)
+    grouped_parents: list[ChunkDTO] = []
+    for dto in parent_dtos:
+        cleaned = dto.content.strip()
+        if not cleaned:
+            continue
+        dto_toks = count_model_tokens(cleaned, model_name=model_name)
+        if (
+            grouped_parents
+            and grouped_parents[-1].section_path == dto.section_path
+            and not (dto.metadata_json or {}).get("has_table_headers")
+            and not (grouped_parents[-1].metadata_json or {}).get("has_table_headers")
+            and count_model_tokens(grouped_parents[-1].content, model_name=model_name) + dto_toks + 2
+            <= effective_parent_cap
+        ):
+            prev = grouped_parents[-1]
+            combined = f"{prev.content}\n\n{cleaned}"
+            merged_pages = sorted(set((prev.page_numbers or []) + (dto.page_numbers or [])))
+            grouped_parents[-1] = prev.model_copy(
+                update={
+                    "content": combined,
+                    "character_count": len(combined),
+                    "token_count": count_model_tokens(combined, model_name=model_name),
+                    "page_numbers": merged_pages,
+                }
+            )
+        else:
+            grouped_parents.append(
+                dto.model_copy(
+                    update={
+                        "content": cleaned,
+                        "character_count": len(cleaned),
+                        "token_count": dto_toks,
+                    }
+                )
+            )
+
+    hierarchical_out: list[ChunkDTO] = []
+    for p_idx, p_dto in enumerate(grouped_parents):
+        parent_temp_id = f"parent_{p_idx}"
+        p_meta = dict(p_dto.metadata_json or {})
+        p_meta["chunk_role"] = "parent"
+        p_meta["is_indexable"] = False
+        parent_entry = p_dto.model_copy(
+            update={
+                "chunk_index": len(hierarchical_out),
+                "chunk_role": "parent",
+                "is_indexable": False,
+                "temp_id": parent_temp_id,
+                "parent_temp_id": None,
+                "metadata_json": p_meta,
+            }
+        )
+        hierarchical_out.append(parent_entry)
+
+        child_dtos = enforce_token_budget(
+            [p_dto],
+            max_tokens=child_max_tokens,
+            overlap_tokens=child_overlap_tokens,
+            model_name=model_name,
+            special_tokens_reserve=special_tokens_reserve,
+        )
+        for c_dto in child_dtos:
+            c_meta = dict(c_dto.metadata_json or {})
+            c_meta["chunk_role"] = "child"
+            c_meta["is_indexable"] = True
+            hierarchical_out.append(
+                c_dto.model_copy(
+                    update={
+                        "chunk_index": len(hierarchical_out),
+                        "chunk_role": "child",
+                        "is_indexable": True,
+                        "temp_id": None,
+                        "parent_temp_id": parent_temp_id,
+                        "metadata_json": c_meta,
+                    }
+                )
+            )
+
+    return hierarchical_out
+
+
 class BaseChunkSplitter(ABC):
     """Abstract interface for content-aware chunk splitters (`ADR-005`)."""
 

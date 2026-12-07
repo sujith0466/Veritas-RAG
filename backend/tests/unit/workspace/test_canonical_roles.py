@@ -20,7 +20,7 @@ from backend.services.workspace.membership_service import (
 
 def test_workspace_role_enum_canonical_values():
     """Verify that WorkspaceRole contains ONLY canonical uppercase roles."""
-    expected = {"OWNER", "ADMIN", "MEMBER", "VIEWER"}
+    expected = {"OWNER", "ADMIN", "MEMBER"}
     actual = {r.value for r in WorkspaceRole}
     assert actual == expected, f"WorkspaceRole enum must only contain {expected}, got {actual}"
 
@@ -38,7 +38,7 @@ def test_workspace_role_bidirectional_conversion():
     assert WorkspaceRole.from_rbac_role(Role.OWNER) == WorkspaceRole.OWNER
     assert WorkspaceRole.from_rbac_role(Role.ADMIN) == WorkspaceRole.ADMIN
     assert WorkspaceRole.from_rbac_role(Role.MEMBER) == WorkspaceRole.MEMBER
-    assert WorkspaceRole.from_rbac_role(Role.VIEWER) == WorkspaceRole.VIEWER
+    assert not hasattr(Role, "VIEWER")
 
 
 def test_rbac_role_workspace_checks():
@@ -71,7 +71,7 @@ def test_workspace_role_is_valid():
     assert WorkspaceRole.is_valid("OWNER") is True
     assert WorkspaceRole.is_valid("admin") is True  # Case insensitive
     assert WorkspaceRole.is_valid("Member") is True
-    assert WorkspaceRole.is_valid("VIEWER") is True
+    assert WorkspaceRole.is_valid("VIEWER") is False
 
     # Invalid strings must be rejected
     assert WorkspaceRole.is_valid("ENGINEER") is False
@@ -402,7 +402,7 @@ async def test_service_direct_assignment_viewer_rejected():
     member_repo.get_membership = AsyncMock(return_value=owner_member)
     session = AsyncMock()
 
-    with pytest.raises(MembershipError, match="Role VIEWER is deprecated and cannot be assigned"):
+    with pytest.raises(MembershipError, match="Role VIEWER has been removed and cannot be assigned"):
         await service.update_member_role(
             session=session,
             workspace_id=ws_id,
@@ -572,7 +572,7 @@ async def test_service_bulk_update_role_conditional_and_service_validation():
         role="VIEWER",
     )
     assert res_viewer["results"][0]["status"] == "error"
-    assert "VIEWER is deprecated" in res_viewer["results"][0]["message"]
+    assert "VIEWER has been removed" in res_viewer["results"][0]["message"]
 
     # 3. Invalid role OWNER in bulk
     res_owner = await service.bulk_update_members(

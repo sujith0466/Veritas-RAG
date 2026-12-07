@@ -666,6 +666,42 @@ class RetrievalOrchestrator:
                 final_evidence = rerank_input[: options.top_k]
 
             rerank_ms = (time.perf_counter() - rerank_start) * 1000.0
+
+            # Stage 3.5: Tenant-safe parent-context hydration (WP-CHK-4)
+            if (
+                final_evidence
+                and self.repository is not None
+                and hasattr(self.repository, "fetch_parent_chunks")
+            ):
+                try:
+                    child_ids = [
+                        c.chunk_id
+                        for c in final_evidence
+                        if getattr(c, "chunk_id", None) is not None
+                    ]
+                    parent_map = await self.repository.fetch_parent_chunks(
+                        child_ids, tenant_id
+                    )
+                    seen_parents: set[Any] = set()
+                    for cand in final_evidence:
+                        if cand.chunk_id in parent_map:
+                            p_id, p_content = parent_map[cand.chunk_id]
+                            if not isinstance(cand.metadata, dict):
+                                cand.metadata = {}
+                            cand.metadata["child_content"] = cand.content
+                            cand.metadata["parent_chunk_id"] = str(p_id)
+                            cand.metadata["parent_hydrated"] = True
+                            if p_id not in seen_parents:
+                                seen_parents.add(p_id)
+                                cand.content = p_content
+                            else:
+                                cand.metadata["parent_deduplicated"] = True
+                except Exception as p_exc:
+                    logger.warning(
+                        "Parent chunk hydration failed; retaining child content",
+                        error=str(p_exc),
+                        tenant_id=tenant_id,
+                    )
             try:
                 from backend.observability.metrics.prometheus import record_stage_duration
 

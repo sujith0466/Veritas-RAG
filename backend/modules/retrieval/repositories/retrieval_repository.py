@@ -146,6 +146,43 @@ class RetrievalRepository(BaseRepository[RetrievalQueryLog]):
         valid_tuples = {(row[0], row[1], row[2]) for row in result.all()}
         return valid_tuples
 
+    async def fetch_parent_chunks(
+        self,
+        chunk_ids: list[UUID],
+        tenant_id: str,
+    ) -> dict[UUID, tuple[UUID, str]]:
+        """Fetch tenant-scoped parent chunk (parent_id, parent_content) for child chunks."""
+        if not chunk_ids:
+            return {}
+
+        from sqlalchemy.orm import aliased
+        from backend.modules.chunking.models.chunk import DocumentChunk
+
+        child_tbl = aliased(DocumentChunk)
+        parent_tbl = aliased(DocumentChunk)
+
+        stmt = (
+            select(child_tbl.id, parent_tbl.id, parent_tbl.content)
+            .join(parent_tbl, child_tbl.parent_chunk_id == parent_tbl.id)
+            .where(
+                child_tbl.id.in_(chunk_ids),
+                child_tbl.tenant_id == str(tenant_id),
+                parent_tbl.tenant_id == str(tenant_id),
+                parent_tbl.document_id == child_tbl.document_id,
+                parent_tbl.chunk_role == "parent",
+                child_tbl.is_deleted.is_(False),
+                parent_tbl.is_deleted.is_(False),
+            )
+        )
+        if self.session is not None:
+            result = await self.session.execute(stmt)
+        else:
+            from backend.database.engine import get_session_factory
+
+            async with get_session_factory()() as sess:
+                result = await sess.execute(stmt)
+        return {row[0]: (row[1], row[2]) for row in result.all()}
+
     async def get_active_tenant_embedding_spec(
         self, tenant_id: str
     ) -> tuple[str, str, int] | None:

@@ -122,6 +122,7 @@ class DocumentChunkRepository(BaseRepository[DocumentChunk]):
             .where(
                 DocumentChunk.tenant_id == str(tenant_id),
                 DocumentChunk.is_deleted.is_(False),
+                DocumentChunk.is_indexable.is_(True),
                 Document.is_deleted.is_(False),
                 Document.status == DocumentStatus.READY.value,
                 Document.folder_id.is_(None) | Folder.is_deleted.is_(False),

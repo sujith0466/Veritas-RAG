@@ -255,6 +255,14 @@ class VectorStorageService:
                     "page_numbers": (
                         getattr(chunk, "page_numbers", None) if chunk else None
                     ),
+                    "parent_chunk_id": (
+                        str(chunk.parent_chunk_id)
+                        if chunk and getattr(chunk, "parent_chunk_id", None)
+                        else None
+                    ),
+                    "chunk_role": (
+                        getattr(chunk, "chunk_role", "flat") if chunk else "flat"
+                    ),
                     "provider": emb.provider,
                     "model_name": emb.model_name,
                     "source_type": doc_source_type,

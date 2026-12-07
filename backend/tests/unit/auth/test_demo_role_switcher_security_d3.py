@@ -217,8 +217,8 @@ async def test_jwt_simulation_claims_and_zero_db_tampering():
 
 
 @pytest.mark.asyncio
-async def test_auth_me_continuity_under_simulated_viewer():
-    """Verify that switching down to VIEWER maintains demo_role_switcher_enabled=True on UserContext."""
+async def test_auth_me_continuity_under_simulated_member():
+    """Verify that switching down to MEMBER maintains demo_role_switcher_enabled=True on UserContext."""
     demo_operator_id = uuid.uuid4()
     workspace_id = uuid.uuid4()
 
@@ -226,21 +226,21 @@ async def test_auth_me_continuity_under_simulated_viewer():
     with patch.object(settings.features, "demo_role_switcher_enabled", True), \
          patch.object(settings.features, "demo_account_user_id", str(demo_operator_id)):
 
-        # Simulated VIEWER user context
-        viewer_context = UserContext(
+        # Simulated MEMBER user context
+        member_context = UserContext(
             id=demo_operator_id,
             email="operator@example.com",
-            role=Role.VIEWER,
+            role=Role.MEMBER,
             tenant_id=str(workspace_id),
             demo_role_switcher_enabled=True,
             demo_simulated=True,
         )
 
         # Verify attributes
-        assert viewer_context.role == Role.VIEWER
-        assert viewer_context.demo_simulated is True
+        assert member_context.role == Role.MEMBER
+        assert member_context.demo_simulated is True
         # CONTINUITY INVARIANT: Switcher remains enabled and visible!
-        assert viewer_context.demo_role_switcher_enabled is True
+        assert member_context.demo_role_switcher_enabled is True
 
 
 @pytest.mark.asyncio

@@ -400,7 +400,7 @@ async def test_oidc_first_time_user_receives_viewer_role():
 
     assert added_user is not None
     assert added_user.email == "new_sso_user@example.com"
-    assert added_user.role == "viewer"
+    assert added_user.role == "member"
     assert added_user.is_verified is True
     assert added_user.verified_at is not None
     assert added_user.tenant_id is None

@@ -26,6 +26,7 @@ from backend.modules.chunking.schemas.chunk import (
     ChunkListResponse,
     ChunkMetricsDTO,
     ChunkResponse,
+    StrategyDiscoveryDTO,
     StrategyInfoDTO,
 )
 from backend.modules.chunking.schemas.errors import (
@@ -66,6 +67,7 @@ class ChunkingService:
         overlap_characters: int = 200,
         max_tokens_per_chunk: int | None = None,
         embedding_model_name: str | None = None,
+        enable_hierarchical: bool | None = None,
     ) -> tuple[list[DocumentChunk], float]:
         """Split document version text, persist doubly-linked chunks, verify contract, and emit event (`ADR-005`)."""
         start_time = time.perf_counter()
@@ -104,10 +106,23 @@ class ChunkingService:
         mime_type = "text/plain"
         if version.metadata_json and "mime_type" in version.metadata_json:
             mime_type = version.metadata_json["mime_type"]
-        elif hasattr(document, "filename") and document.filename.endswith(".md"):
-            mime_type = "text/markdown"
-        elif hasattr(document, "filename") and document.filename.endswith(".csv"):
-            mime_type = "text/csv"
+        elif hasattr(document, "filename") and document.filename:
+            fn_lower = document.filename.lower()
+            _ext_mime_map = {
+                ".md": "text/markdown",
+                ".csv": "text/csv",
+                ".tsv": "text/tab-separated-values",
+                ".json": "application/json",
+                ".py": "text/x-python",
+                ".js": "application/javascript",
+                ".ts": "application/typescript",
+                ".go": "text/x-go",
+                ".sql": "text/x-sql",
+            }
+            for ext, mapped_mime in _ext_mime_map.items():
+                if fn_lower.endswith(ext):
+                    mime_type = mapped_mime
+                    break
 
         try:
             splitter = self.factory.get_splitter(
@@ -126,6 +141,8 @@ class ChunkingService:
                     "document_id": str(document_id),
                     "version_id": str(version_id),
                     "relative_path": getattr(document, "relative_path", None),
+                    "filename": getattr(document, "filename", None),
+                    "mime_type": mime_type,
                 },
             )
             if len(dtos) > 1:
@@ -136,6 +153,7 @@ class ChunkingService:
                 )
             import os
             from backend.modules.chunking.strategies.base import (
+                build_hierarchical_chunks,
                 enforce_token_budget,
                 resolve_safe_token_budget,
             )
@@ -176,18 +194,43 @@ class ChunkingService:
                 if max_tokens_per_chunk is not None
                 else (int(env_max_tokens_raw) if env_max_tokens_raw else None)
             )
-            if max_tokens_per_chunk is not None or token_aware_enabled:
+            hierarchical_active = (
+                enable_hierarchical
+                if enable_hierarchical is not None
+                else os.getenv("ENABLE_HIERARCHICAL_CHUNKING", "false").lower() == "true"
+            )
+            if max_tokens_per_chunk is not None or token_aware_enabled or hierarchical_active:
                 safe_budget = resolve_safe_token_budget(
                     resolved_model_name,
                     reranker_max_length=reranker_max_len,
                     explicit_max_tokens=explicit_budget,
                 )
-                dtos = enforce_token_budget(
-                    dtos,
-                    max_tokens=safe_budget,
-                    overlap_tokens=int(safe_budget * 0.15),
-                    model_name=resolved_model_name,
+                hybrid_uses_flat_only = (
+                    strategy_code == "hybrid"
+                    and bool(dtos)
+                    and all(
+                        (d.metadata_json or {}).get("hybrid_selected_strategy") in {"code", "table"}
+                        for d in dtos
+                    )
                 )
+                if (
+                    hierarchical_active
+                    and not hybrid_uses_flat_only
+                    and strategy_code in {"recursive", "markdown", "sentence", "paragraph", "semantic", "hybrid"}
+                ):
+                    dtos = build_hierarchical_chunks(
+                        dtos,
+                        child_max_tokens=safe_budget,
+                        child_overlap_tokens=int(safe_budget * 0.15),
+                        model_name=resolved_model_name,
+                    )
+                else:
+                    dtos = enforce_token_budget(
+                        dtos,
+                        max_tokens=safe_budget,
+                        overlap_tokens=int(safe_budget * 0.15),
+                        model_name=resolved_model_name,
+                    )
         except ChunkStrategyNotFound as exc:
             logger.error(
                 "chunk_strategy_not_found",
@@ -248,6 +291,15 @@ class ChunkingService:
 
         page_spans = (version.metadata_json or {}).get("page_spans", [])
         text_cursor = 0
+        # Establish parent-child UUID mapping before creating entities
+        temp_id_to_uuid: dict[str, uuid.UUID] = {}
+        entity_ids: list[uuid.UUID] = []
+        for dto in dtos:
+            eid = uuid.uuid4()
+            entity_ids.append(eid)
+            if getattr(dto, "temp_id", None):
+                temp_id_to_uuid[str(dto.temp_id)] = eid
+
         for idx, dto in enumerate(dtos):
             resolved_pages = dto.page_numbers
             if not resolved_pages and isinstance(page_spans, list) and page_spans:
@@ -293,9 +345,11 @@ class ChunkingService:
             parent_chunk_id = None
             metadata = dict(dto.metadata_json or {})
 
-            if content_hash in existing_chunks:
+            if content_hash in existing_chunks and not getattr(dto, "parent_temp_id", None):
                 parent_chunk_id = existing_chunks[content_hash]
                 metadata["deduplicated"] = True
+            elif getattr(dto, "parent_temp_id", None):
+                parent_chunk_id = temp_id_to_uuid.get(str(dto.parent_temp_id))
 
             # Ingestion-time security classification (GAP-SEC-04)
             has_suspicious_patterns = guard.scan_for_injection(dto.content)
@@ -307,7 +361,7 @@ class ChunkingService:
             }
 
             entity = DocumentChunk(
-                id=uuid.uuid4(),
+                id=entity_ids[idx],
                 tenant_id=tenant_id,
                 document_id=document_id,
                 document_version_id=version_id,
@@ -320,6 +374,8 @@ class ChunkingService:
                 page_numbers=resolved_pages or None,
                 section_path=dto.section_path or None,
                 metadata_json=metadata or None,
+                chunk_role=getattr(dto, "chunk_role", "flat"),
+                is_indexable=getattr(dto, "is_indexable", True),
                 is_embedded=False,
                 parent_chunk_id=parent_chunk_id,
             )
@@ -442,7 +498,7 @@ class ChunkingService:
             return await repo.delete_chunks_by_version(tenant_id, version_id)
         return await repo.delete_chunks_by_document(tenant_id, document_id)
 
-    def list_strategies(self) -> list[StrategyInfoDTO]:
+    def list_strategies(self) -> StrategyDiscoveryDTO:
         """Return available splitting strategies with parameters and MIME compatibility."""
         return self.factory.list_strategies()
 

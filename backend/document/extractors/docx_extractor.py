@@ -72,12 +72,29 @@ class DOCXExtractor(BaseExtractor):
                             if not txt:
                                 continue
                             style_name = getattr(getattr(p, "style", None), "name", "") or ""
-                            if style_name.lower().startswith("heading "):
+                            style_lower = style_name.lower()
+                            if style_lower.startswith("heading "):
                                 suffix = style_name.split(" ", 1)[1].strip()
                                 if suffix.isdigit():
                                     level = max(1, min(6, int(suffix)))
                                     paragraphs_out.append(f"{'#' * level} {txt}")
                                     continue
+                            if style_lower.startswith("list bullet") or style_lower.startswith("list number"):
+                                depth = 0
+                                parts = style_lower.split()
+                                if parts and parts[-1].isdigit():
+                                    depth = max(0, int(parts[-1]) - 1)
+                                marker = "1." if "number" in style_lower else "-"
+                                paragraphs_out.append(f"{'  ' * depth}{marker} {txt}")
+                                continue
+                            # Check OpenXML numbering level (<w:numPr><w:ilvl w:val="..."/></w:numPr>)
+                            p_pr = child.find(qn("w:pPr"))
+                            num_pr = p_pr.find(qn("w:numPr")) if p_pr is not None else None
+                            if num_pr is not None:
+                                ilvl_el = num_pr.find(qn("w:ilvl"))
+                                ilvl = int(ilvl_el.get(qn("w:val"), 0)) if ilvl_el is not None else 0
+                                paragraphs_out.append(f"{'  ' * max(0, ilvl)}- {txt}")
+                                continue
                             paragraphs_out.append(txt)
                         elif child.tag == qn("w:tbl"):
                             table = Table(child, doc)

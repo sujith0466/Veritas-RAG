@@ -5,9 +5,11 @@ Dynamically registers all 7 strategies (`recursive`, `markdown`, `sentence`, `pa
 exports strategy metadata descriptions (`ADR-005`).
 """
 
+from typing import Any
+import os
 import re
 
-from backend.modules.chunking.schemas.chunk import StrategyDiscoveryDTO
+from backend.modules.chunking.schemas.chunk import StrategyDiscoveryDTO, StrategyInfoDTO
 from backend.modules.chunking.schemas.errors import ChunkStrategyNotFound
 
 from .base import BaseChunkSplitter
@@ -16,7 +18,7 @@ from .fixed_size import FixedSizeChunkSplitterPlaceholder
 from .markdown import MarkdownChunkSplitter
 from .paragraph import ParagraphChunkSplitter
 from .recursive import RecursiveChunkSplitter
-from .semantic import SemanticChunkSplitterPlaceholder
+from .semantic import SemanticChunkSplitter, _resolve_cached_local_embed_fn
 from .sentence import SentenceChunkSplitter
 from .sliding_window import SlidingWindowChunkSplitter
 from .table import TableChunkSplitter
@@ -66,6 +68,54 @@ def detect_adaptive_strategy(text: str) -> str:
     return "recursive"
 
 
+class HybridAdaptiveChunkSplitter(BaseChunkSplitter):
+    """Deterministic hybrid orchestrator combining structure, AST, semantic, and recursive rules."""
+
+    def __init__(self, strategies: dict[str, BaseChunkSplitter]) -> None:
+        self._strategies = strategies
+
+    @property
+    def strategy_info(self) -> StrategyInfoDTO:
+        return StrategyInfoDTO(
+            id="hybrid",
+            display_name="Adaptive Hybrid",
+            description="Deterministically routes documents by MIME, structural markers, AST code boundaries, and local semantic shifts.",
+            status="supported",
+            requires=[],
+            supported_mime_types=["*"],
+            default_max_characters=1000,
+            default_overlap_characters=150,
+        )
+
+    def split_text(
+        self,
+        text: str,
+        max_characters: int = 1000,
+        overlap_characters: int = 150,
+        base_metadata: dict[str, Any] | None = None,
+    ) -> list[Any]:
+        if not text or not text.strip():
+            return []
+        base_meta = dict(base_metadata or {})
+        inferred = detect_adaptive_strategy(text)
+        if inferred in {"markdown", "table", "code"}:
+            chosen_key = inferred
+        elif _resolve_cached_local_embed_fn() is not None:
+            chosen_key = "semantic"
+        elif overlap_characters > 0 and len(text) > max_characters:
+            chosen_key = "sliding_window"
+        else:
+            chosen_key = "recursive"
+
+        base_meta["hybrid_selected_strategy"] = chosen_key
+        return self._strategies[chosen_key].split_text(
+            text,
+            max_characters=max_characters,
+            overlap_characters=overlap_characters,
+            base_metadata=base_meta,
+        )
+
+
 class SplitterStrategyFactory:
     """Registry and factory resolving optimal chunking strategies."""
 
@@ -77,10 +127,11 @@ class SplitterStrategyFactory:
             "paragraph": ParagraphChunkSplitter(),
             "table": TableChunkSplitter(),
             "code": CodeChunkSplitter(),
-            "semantic": SemanticChunkSplitterPlaceholder(),
+            "semantic": SemanticChunkSplitter(),
             "fixed_size": FixedSizeChunkSplitterPlaceholder(),
             "sliding_window": SlidingWindowChunkSplitter(),
         }
+        self._strategies["hybrid"] = HybridAdaptiveChunkSplitter(self._strategies)
 
     def get_splitter(
         self,
@@ -115,11 +166,15 @@ class SplitterStrategyFactory:
             # 2. Check markdown
             if "markdown" in mime_lower:
                 return self._strategies["markdown"]
-            # 3. Check code
+            # 3. Check code (Python, JS, TS, JSON, Go, SQL)
             if any(
-                c in mime_lower for c in ("python", "javascript", "json", "go", "sql")
+                c in mime_lower
+                for c in ("python", "javascript", "typescript", "json", "go", "sql")
             ):
                 return self._strategies["code"]
+
+        if os.getenv("ENABLE_HYBRID_CHUNKING", "false").lower() == "true":
+            return self._strategies["hybrid"]
 
         if text:
             inferred = detect_adaptive_strategy(text)

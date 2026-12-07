@@ -170,6 +170,7 @@ class DocumentReconciliationService:
                     .where(
                         DocumentChunk.document_version_id.in_(latest_ver_ids),
                         DocumentChunk.is_deleted.is_(False),
+                        DocumentChunk.is_indexable.is_(True),
                     )
                     .group_by(DocumentChunk.document_id)
                 )

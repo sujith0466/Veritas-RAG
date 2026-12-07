@@ -16,7 +16,13 @@ from .recursive import RecursiveChunkSplitter, _merge_splits
 class SentenceChunkSplitter(BaseChunkSplitter):
     """Sentence boundary preserving splitter (`sentence`)."""
 
-    SENTENCE_END_PATTERN = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'])")
+    SENTENCE_END_PATTERN = re.compile(
+        r"(?<=[.!?])\s+(?=[A-Z0-9\"'\u00C0-\u024F\u0400-\u04FF])|(?<=[。！？])\s*"
+    )
+    _ABBREV_PATTERN = re.compile(
+        r"\b(Dr|Mr|Mrs|Ms|Prof|Sr|Jr|Vs|vs|etc|e\.g|i\.e|U\.S|U\.K|Fig|Eq|No)\.(?=\s)",
+    )
+    _ABBREV_MARKER = "\x00ABBR_DOT\x00"
 
     @property
     def strategy_info(self) -> StrategyInfoDTO:
@@ -41,8 +47,13 @@ class SentenceChunkSplitter(BaseChunkSplitter):
             return []
 
         base_meta = base_metadata or {}
-        # Split into sentence candidates
-        sentences = self.SENTENCE_END_PATTERN.split(text)
+        # Protect common abbreviations from mid-sentence splitting
+        masked = self._ABBREV_PATTERN.sub(lambda m: f"{m.group(1)}{self._ABBREV_MARKER}", text)
+        sentences = [
+            s.replace(self._ABBREV_MARKER, ".")
+            for s in self.SENTENCE_END_PATTERN.split(masked)
+            if s.strip()
+        ]
         merged = _merge_splits(
             sentences,
             separator=" ",
@@ -106,7 +117,7 @@ class ParagraphChunkSplitter(BaseChunkSplitter):
             return []
 
         base_meta = base_metadata or {}
-        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+        paragraphs = [p.strip() for p in re.split(r"(?:\r?\n\s*){2,}", text.strip()) if p.strip()]
         merged = _merge_splits(
             paragraphs,
             separator="\n\n",

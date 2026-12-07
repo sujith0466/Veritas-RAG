@@ -99,6 +99,9 @@ async def test_cross_tenant_document_ingestion_blocked_only_for_exhausted_worksp
 
     guard = enforce_workspace_quota()
 
+    mock_req = MagicMock()
+    mock_req.body = AsyncMock(return_value=b"")
+
     with patch("backend.core.dependencies.quota.get_workspace_member_or_raise", new_callable=AsyncMock), \
          patch("backend.core.dependencies.quota.QuotaGovernor") as mock_gov_cls:
 
@@ -118,12 +121,12 @@ async def test_cross_tenant_document_ingestion_blocked_only_for_exhausted_worksp
 
         # Tenant A user is blocked
         with pytest.raises(HTTPException) as exc_a:
-            await guard(workspace_id=ws_a_id, current_user=user_a, session=session)
+            await guard(request=mock_req, workspace_id=ws_a_id, current_user=user_a, session=session)
         assert exc_a.value.status_code == 429
         assert "Workspace A token limit reached" in exc_a.value.detail
 
         # Tenant B user passes cleanly
-        await guard(workspace_id=ws_b_id, current_user=user_b, session=session)
+        await guard(request=mock_req, workspace_id=ws_b_id, current_user=user_b, session=session)
 
 
 @pytest.mark.asyncio
@@ -170,22 +173,23 @@ async def test_session_revocation_post_suspension_invalidates_active_jwt():
         "role": "member",
         "jti": str(uuid.uuid4()),
     }
+    import jwt as pyjwt
+    stale_token = pyjwt.encode(stale_payload, "test-secret-for-header-only-32-bytes-minimum", algorithm="HS256")
     with patch("backend.core.security.jwt.jwt.decode", return_value=stale_payload):
         with pytest.raises(InvalidTokenException, match="Token revoked"):
-            await jwt_service.verify_token("stale_token_string")
+            await jwt_service.verify_token(stale_token)
 
 
 def test_rejection_of_client_supplied_roles_and_privilege_escalation():
-    """Security check: Client-supplied roles that attempt to inject platform roles or
-
-    unsupported values are strictly rejected by Pydantic schema validation.
+    """Security check: Client-supplied roles that attempt to inject platform roles,
+    direct OWNER promotion, removed VIEWER role, or unsupported values are strictly rejected.
     """
-    for invalid_role in ["PLATFORM_ADMIN", "superadmin", "ENGINEER", "ANALYST", "root", "", None]:
+    for invalid_role in ["PLATFORM_ADMIN", "superadmin", "ENGINEER", "ANALYST", "OWNER", "VIEWER", "root", "", None]:
         with pytest.raises(ValidationError):
             UpdateMemberRoleRequest(role=invalid_role)
 
-    # Canonical roles must pass schema validation
-    for canonical in ["OWNER", "ADMIN", "MEMBER", "VIEWER"]:
+    # Assignable canonical roles must pass schema validation
+    for canonical in ["ADMIN", "MEMBER"]:
         req = UpdateMemberRoleRequest(role=canonical)
         assert req.role == canonical
 

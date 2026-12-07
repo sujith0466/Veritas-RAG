@@ -24,29 +24,34 @@ async def test_reconciliation_scan_classifications(mock_session):
     """Test reconciliation classifies Healthy Ready, Class A, Class B, and Class C."""
     tenant_id = "test-tenant-123"
 
+    ver_ready_id = uuid.uuid4()
     doc_ready = Document(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         status=DocumentStatus.READY,
         filename="ready.txt",
+        latest_version_id=ver_ready_id,
     )
     doc_class_a = Document(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         status=DocumentStatus.UPLOADED,
         filename="class_a.txt",
+        latest_version_id=uuid.uuid4(),
     )
     doc_class_b = Document(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         status=DocumentStatus.UPLOADED,
         filename="class_b.txt",
+        latest_version_id=uuid.uuid4(),
     )
     doc_class_c = Document(
         id=uuid.uuid4(),
         tenant_id=tenant_id,
         status=DocumentStatus.FAILED,
         filename="class_c.pdf",
+        latest_version_id=uuid.uuid4(),
     )
 
     # 1. Mock document query returning 4 documents
@@ -63,43 +68,40 @@ async def test_reconciliation_scan_classifications(mock_session):
     missing_preflight = MagicMock(is_valid=False, anomaly_type="HISTORICAL_WINDOWS_PATH")
 
     def preflight_side_effect(storage_obj, expected_tenant_id):
-        if storage_obj.object_key == "key-class-a":
-            return valid_preflight
-        elif storage_obj.object_key == "key-ready":
+        if storage_obj.object_key in ("key-class-a", "key-ready"):
             return valid_preflight
         return missing_preflight
 
-    # Setup execute returns for version, chunk count, emb count, vec count, job
+    # Setup batch execute returns matching DocumentReconciliationService batch queries
+    ver_ready = MagicMock(document_id=doc_ready.id, storage_object=MagicMock(object_key="key-ready"))
+    ver_a = MagicMock(document_id=doc_class_a.id, storage_object=MagicMock(object_key="key-class-a"))
+    ver_b = MagicMock(document_id=doc_class_b.id, storage_object=MagicMock(object_key="key-class-b"))
+    ver_c = MagicMock(document_id=doc_class_c.id, storage_object=MagicMock(object_key="key-class-c"))
+    jobs = [
+        MagicMock(document_id=d.id, status="COMPLETED", dispatch_state="ACKNOWLEDGED")
+        for d in (doc_ready, doc_class_a, doc_class_b, doc_class_c)
+    ]
+
     async def mock_execute(stmt):
         stmt_str = str(stmt)
-        params = stmt.compile().params if hasattr(stmt, "compile") else {}
-        param_vals = list(params.values())
         res = MagicMock()
         if "FROM documents" in stmt_str:
             return mock_docs_res
         elif "FROM document_versions" in stmt_str:
-            ver = MagicMock()
-            ver.storage_object = MagicMock()
-            if doc_class_a.id in param_vals:
-                ver.storage_object.object_key = "key-class-a"
-            elif doc_ready.id in param_vals:
-                ver.storage_object.object_key = "key-ready"
-            else:
-                ver.storage_object.object_key = "key-class-b"
-            res.scalar_one_or_none.return_value = ver
+            res.scalars.return_value.all.return_value = [ver_ready, ver_a, ver_b, ver_c]
             return res
         elif "count(document_chunks.id)" in stmt_str:
-            res.scalar.return_value = 2 if doc_ready.id in param_vals else 0
+            assert "document_chunks.is_indexable IS true" in stmt_str
+            res.all.return_value = [(doc_ready.id, 2)]
             return res
         elif "count(chunk_embeddings.id)" in stmt_str:
-            res.scalar.return_value = 2 if doc_ready.id in param_vals else 0
+            res.all.return_value = [(doc_ready.id, 2)]
             return res
-        elif "count(vector_index_metadata.id)" in stmt_str:
-            res.scalar.return_value = 2 if doc_ready.id in param_vals else 0
+        elif "sum(vector_index_metadata.points_count)" in stmt_str:
+            res.all.return_value = [(doc_ready.id, 2)]
             return res
         elif "FROM processing_jobs" in stmt_str:
-            job = MagicMock(status="COMPLETED", dispatch_state="ACKNOWLEDGED")
-            res.scalar_one_or_none.return_value = job
+            res.scalars.return_value.all.return_value = jobs
             return res
         return res
 
@@ -146,10 +148,16 @@ async def test_reconciliation_parity_drift(mock_session):
         tenant_id=tenant_id,
         status=DocumentStatus.READY,
         filename="drift.txt",
+        latest_version_id=uuid.uuid4(),
     )
 
     mock_docs_res = MagicMock()
     mock_docs_res.scalars.return_value.all.return_value = [doc_drift]
+
+    ver_drift = MagicMock(
+        document_id=doc_drift.id,
+        storage_object=MagicMock(object_key="key-drift"),
+    )
 
     async def mock_execute(stmt):
         stmt_str = str(stmt)
@@ -157,21 +165,19 @@ async def test_reconciliation_parity_drift(mock_session):
         if "FROM documents" in stmt_str:
             return mock_docs_res
         elif "FROM document_versions" in stmt_str:
-            ver = MagicMock()
-            ver.storage_object = MagicMock(object_key="key-drift")
-            res.scalar_one_or_none.return_value = ver
+            res.scalars.return_value.all.return_value = [ver_drift]
             return res
         elif "count(document_chunks.id)" in stmt_str:
-            res.scalar.return_value = 10  # 10 chunks in PG
+            res.all.return_value = [(doc_drift.id, 10)]  # 10 indexable chunks in PG
             return res
         elif "count(chunk_embeddings.id)" in stmt_str:
-            res.scalar.return_value = 10
+            res.all.return_value = [(doc_drift.id, 10)]
             return res
-        elif "count(vector_index_metadata.id)" in stmt_str:
-            res.scalar.return_value = 2   # Only 2 vectors in Qdrant! (drift)
+        elif "sum(vector_index_metadata.points_count)" in stmt_str:
+            res.all.return_value = [(doc_drift.id, 2)]  # Only 2 vectors in Qdrant! (drift)
             return res
         elif "FROM processing_jobs" in stmt_str:
-            res.scalar_one_or_none.return_value = None
+            res.scalars.return_value.all.return_value = []
             return res
         return res
 

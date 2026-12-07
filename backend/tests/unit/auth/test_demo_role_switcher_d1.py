@@ -22,7 +22,7 @@ def test_d1_user_context_fields():
     ctx = UserContext(
         id=test_user_id,
         email="test-operator@example.com",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
         demo_role_switcher_enabled=True,
         demo_simulated=True,
     )
@@ -33,7 +33,7 @@ def test_d1_user_context_fields():
     ctx_default = UserContext(
         id=test_user_id,
         email="test-operator@example.com",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
     )
     assert ctx_default.demo_role_switcher_enabled is False
     assert ctx_default.demo_simulated is False

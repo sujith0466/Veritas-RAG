@@ -75,6 +75,128 @@ class HtmlExtractor(BaseExtractor):
         return metadata
 
     @classmethod
+    def _format_list(cls, list_el: Any, depth: int = 0) -> list[str]:
+        """Recursively format HTML <ul>/<ol> elements into indented Markdown lists."""
+        is_ordered = isinstance(list_el.tag, str) and list_el.tag.lower() == "ol"
+        lines: list[str] = []
+        counter = 1
+        for child in list_el:
+            ctag = child.tag.lower() if isinstance(child.tag, str) else ""
+            if ctag != "li":
+                continue
+            # Collect text of this <li> excluding nested <ul>/<ol>/<dl>
+            parts: list[str] = []
+            if child.text and child.text.strip():
+                parts.append(child.text.strip())
+            nested_blocks: list[Any] = []
+            for sub in child:
+                stag = sub.tag.lower() if isinstance(sub.tag, str) else ""
+                if stag in {"ul", "ol", "dl"}:
+                    nested_blocks.append(sub)
+                else:
+                    sub_txt = " ".join((sub.text_content() or "").split())
+                    if sub_txt:
+                        parts.append(sub_txt)
+                if sub.tail and sub.tail.strip():
+                    parts.append(sub.tail.strip())
+            item_text = " ".join(parts).strip()
+            indent = "  " * depth
+            marker = f"{counter}." if is_ordered else "-"
+            if item_text:
+                lines.append(f"{indent}{marker} {item_text}")
+                if is_ordered:
+                    counter += 1
+            for nb in nested_blocks:
+                nb_tag = nb.tag.lower() if isinstance(nb.tag, str) else ""
+                if nb_tag == "dl":
+                    lines.extend(cls._format_dl(nb, depth=depth + 1))
+                else:
+                    lines.extend(cls._format_list(nb, depth=depth + 1))
+        return lines
+
+    @classmethod
+    def _format_dl(cls, dl_el: Any, depth: int = 0) -> list[str]:
+        """Format HTML <dl>/<dt>/<dd> definition lists into structured Markdown."""
+        lines: list[str] = []
+        indent = "  " * depth
+        current_term: str | None = None
+        for child in dl_el:
+            ctag = child.tag.lower() if isinstance(child.tag, str) else ""
+            txt = " ".join((child.text_content() or "").split())
+            if not txt:
+                continue
+            if ctag == "dt":
+                current_term = txt
+                lines.append(f"{indent}- **{current_term}**:")
+            elif ctag == "dd":
+                if current_term and lines and lines[-1].endswith(":"):
+                    lines[-1] = f"{indent}- **{current_term}**: {txt}"
+                else:
+                    lines.append(f"{indent}  - {txt}")
+        return lines
+
+    @classmethod
+    def _format_table(cls, table_el: Any) -> list[str]:
+        """Format HTML <table> including <caption>, <thead>/<tbody>, and colspan/rowspan."""
+        out: list[str] = []
+        captions = table_el.xpath("./caption")
+        if captions:
+            cap_txt = " ".join((captions[0].text_content() or "").split())
+            if cap_txt:
+                out.append(f"**Table: {cap_txt}**")
+
+        rows = table_el.xpath(".//tr")
+        grid: list[list[str]] = []
+        active_rowspans: dict[int, tuple[int, str]] = {}
+
+        for tr in rows:
+            row_cells: list[str] = []
+            col_idx = 0
+
+            def _fill_rowspans() -> None:
+                nonlocal col_idx
+                while col_idx in active_rowspans:
+                    rem, val = active_rowspans[col_idx]
+                    row_cells.append(val)
+                    if rem <= 1:
+                        del active_rowspans[col_idx]
+                    else:
+                        active_rowspans[col_idx] = (rem - 1, val)
+                    col_idx += 1
+
+            for cell in tr.xpath("./th|./td"):
+                _fill_rowspans()
+                txt = " ".join((cell.text_content() or "").split())
+                try:
+                    colspan = max(1, int(cell.get("colspan") or 1))
+                except ValueError:
+                    colspan = 1
+                try:
+                    rowspan = max(1, int(cell.get("rowspan") or 1))
+                except ValueError:
+                    rowspan = 1
+                for offset in range(colspan):
+                    cell_val = txt if offset == 0 else ""
+                    row_cells.append(cell_val)
+                    if rowspan > 1:
+                        active_rowspans[col_idx] = (rowspan - 1, cell_val)
+                    col_idx += 1
+            _fill_rowspans()
+            if any(row_cells):
+                grid.append(row_cells)
+
+        if not grid:
+            return out
+        max_cols = max(len(r) for r in grid)
+        tbl_rows = [
+            "| " + " | ".join(r + [""] * (max_cols - len(r))) + " |"
+            for r in grid
+        ]
+        divider = "| " + " | ".join(["---"] * max_cols) + " |"
+        out.extend([tbl_rows[0], divider, *tbl_rows[1:]])
+        return out
+
+    @classmethod
     def _extract_lxml_text(cls, doc: Any) -> str:
         """Strip noise tags and extract structured text from lxml document."""
         for element in doc.xpath(
@@ -93,12 +215,12 @@ class HtmlExtractor(BaseExtractor):
             "h5",
             "h6",
             "p",
-            "li",
+            "ul",
+            "ol",
+            "dl",
             "blockquote",
             "pre",
             "table",
-            "dt",
-            "dd",
         }
         for el in body.iter():
             tag = el.tag.lower() if isinstance(el.tag, str) else ""
@@ -115,23 +237,17 @@ class HtmlExtractor(BaseExtractor):
                     code_text = (el.text_content() or "").strip("\n")
                     if code_text.strip():
                         text_blocks.append(f"```\n{code_text}\n```")
+                elif tag in {"ul", "ol"}:
+                    list_lines = cls._format_list(el, depth=0)
+                    if list_lines:
+                        text_blocks.append("\n".join(list_lines))
+                elif tag == "dl":
+                    dl_lines = cls._format_dl(el, depth=0)
+                    if dl_lines:
+                        text_blocks.append("\n".join(dl_lines))
                 elif tag == "table":
-                    tbl_rows: list[str] = []
-                    max_cols = 0
-                    for tr in el.xpath(".//tr"):
-                        cells = [
-                            " ".join((cell.text_content() or "").split())
-                            for cell in tr.xpath("./th|./td")
-                        ]
-                        if any(cells):
-                            max_cols = max(max_cols, len(cells))
-                            tbl_rows.append("| " + " | ".join(cells) + " |")
-                    if tbl_rows:
-                        if max_cols > 0:
-                            divider = "| " + " | ".join(["---"] * max_cols) + " |"
-                            tbl_lines = [tbl_rows[0], divider, *tbl_rows[1:]]
-                        else:
-                            tbl_lines = tbl_rows
+                    tbl_lines = cls._format_table(el)
+                    if tbl_lines:
                         text_blocks.append("\n".join(tbl_lines))
                 else:
                     text = (el.text_content() or "").strip()
@@ -222,9 +338,24 @@ class HtmlExtractor(BaseExtractor):
         metadata.update(traf_meta)
         extracted_text = traf_text
 
-        if not extracted_text:
+        raw_lower = raw_html.lower()
+        needs_structural_lxml = (
+            not extracted_text
+            or ("<dl" in raw_lower and "**:" not in extracted_text)
+            or ("<caption" in raw_lower and "**Table:" not in extracted_text)
+            or ("colspan" in raw_lower or "rowspan" in raw_lower)
+            or (
+                ("<ul" in raw_lower or "<ol" in raw_lower)
+                and "<li" in raw_lower
+                and not any(line.startswith("  ") for line in extracted_text.splitlines())
+                and ("<ul" in raw_lower.split("<li", 1)[1] or "<ol" in raw_lower.split("<li", 1)[1])
+            )
+        )
+
+        if needs_structural_lxml:
             lxml_text, lxml_meta = self._extract_with_lxml(raw_html)
-            extracted_text = lxml_text
+            if lxml_text:
+                extracted_text = lxml_text
             for k, v in lxml_meta.items():
                 if k not in metadata or not metadata[k]:
                     metadata[k] = v

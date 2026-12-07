@@ -7,7 +7,7 @@ hierarchical parent/child links, stable content hashes, and structured metadata.
 from typing import Any
 import uuid
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -60,6 +60,12 @@ class DocumentChunk(BaseModel):
     page_numbers: Mapped[list[int] | None] = mapped_column(JSONB, nullable=True)
     section_path: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
     metadata_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    chunk_role: Mapped[str] = mapped_column(
+        String(20), default="flat", server_default="flat", nullable=False
+    )
+    is_indexable: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true"), nullable=False, index=True
+    )
     is_embedded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # ORM relationships

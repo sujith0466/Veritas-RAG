@@ -54,13 +54,26 @@ class TableChunkSplitter(BaseChunkSplitter):
         divider_row: str | None = None
         # Check if Markdown table format (| col1 | col2 |)
         if raw_lines[0].startswith("|") and len(raw_lines) >= 2 and "|" in raw_lines[1]:
+            is_divider = all(
+                set(cell.strip()) <= {"-", ":"} and "-" in cell
+                for cell in raw_lines[1].strip("|").split("|")
+                if cell.strip()
+            ) and bool(raw_lines[1].strip("|").strip())
             header_row = raw_lines[0]
-            divider_row = raw_lines[1]
-            data_rows = raw_lines[2:]
-            header_prefix = f"{header_row}\n{divider_row}\n"
+            if is_divider:
+                divider_row = raw_lines[1]
+                data_rows = raw_lines[2:]
+                header_prefix = f"{header_row}\n{divider_row}\n"
+            else:
+                data_rows = raw_lines[1:]
+                header_prefix = f"{header_row}\n"
         else:
             # Parse CSV/TSV safely (handles quoted fields & multiline cells)
-            delimiter = "\t" if ("\t" in raw_lines[0] and "," not in raw_lines[0]) else ","
+            is_tsv = (
+                base_meta.get("mime_type") == "text/tab-separated-values"
+                or (raw_lines[0].count("\t") >= 1 and raw_lines[0].count("\t") >= raw_lines[0].count(","))
+            )
+            delimiter = "\t" if is_tsv else ","
             parsed_rows: list[str] = []
             try:
                 reader = csv.reader(io.StringIO(stripped), delimiter=delimiter)
@@ -179,62 +192,5 @@ class TableChunkSplitter(BaseChunkSplitter):
         return dtos
 
 
-class CodeChunkSplitter(BaseChunkSplitter):
-    """AST/Syntax definition boundary respecting splitter (`code`)."""
-
-    BLOCK_SEPARATORS = [
-        "\nclass ",
-        "\ndef ",
-        "\nasync def ",
-        "\nfunction ",
-        "\nexport class ",
-        "\nexport function ",
-        "\n// ",
-        "\n# ",
-        "\n\n",
-        "\n",
-    ]
-
-    @property
-    def strategy_info(self) -> StrategyInfoDTO:
-        return StrategyInfoDTO(
-            id="code",
-            display_name="Source Code Structure",
-            description="Splits source code along function, class, and block boundaries.",
-            status="supported",
-            supported_mime_types=[
-                "application/x-python",
-                "text/x-python",
-                "application/javascript",
-                "application/json",
-                "text/x-go",
-                "text/x-sql",
-            ],
-            default_max_characters=1500,
-            default_overlap_characters=200,
-        )
-
-    def split_text(
-        self,
-        text: str,
-        max_characters: int = 1500,
-        overlap_characters: int = 200,
-        base_metadata: dict[str, Any] | None = None,
-    ) -> list[ChunkDTO]:
-        if not text or not text.strip():
-            return []
-
-        base_meta = base_metadata or {}
-        # Delegate to recursive splitter tuned with code block separators
-        recursive_code = RecursiveChunkSplitter(separators=self.BLOCK_SEPARATORS)
-        raw_dtos = recursive_code.split_text(
-            text, max_characters, overlap_characters, base_meta
-        )
-
-        # Annotate metadata
-        for dto in raw_dtos:
-            dto.metadata_json["is_code_block"] = True
-            head = dto.content[:80]
-            if any(kw in head for kw in ("class ", "def ", "async def ", "function ", "export ")):
-                dto.metadata_json["has_definition"] = True
-        return raw_dtos
+# Re-export AST-based CodeChunkSplitter from code.py for backward compatibility
+from .code import CodeChunkSplitter  # noqa: F401,E402

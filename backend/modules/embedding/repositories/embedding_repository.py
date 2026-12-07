@@ -148,6 +148,7 @@ class EmbeddingRepository(BaseRepository[EmbeddingJob], IEmbeddingRepository):
             DocumentChunk.tenant_id == tenant_id,
             DocumentChunk.document_version_id == document_version_id,
             DocumentChunk.is_deleted.is_(False),
+            DocumentChunk.is_indexable.is_(True),
             DocumentChunk.chunk_index > after_chunk_index,
         ]
         if not include_embedded:

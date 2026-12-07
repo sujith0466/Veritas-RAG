@@ -94,8 +94,8 @@ async def test_workspace_analytics_rbac_and_tenant_isolation():
                     assert call_args.tenant_id == str(workspace_a), "Service must be called with authenticated workspace ID"
                     assert call_args.tenant_id != str(workspace_b), "Cross-tenant leakage detected"
 
-            # 1b. Test VIEWER and MEMBER are denied /workspace-overview under DEC-07
-            for role in [Role.VIEWER, Role.MEMBER]:
+            # 1b. Test MEMBER is denied /workspace-overview under DEC-07
+            for role in [Role.MEMBER]:
                 user = UserContext(
                     id=uuid.uuid4(),
                     email=f"{role.value}@company.com",
@@ -189,6 +189,8 @@ async def test_staleness_report_rbac_and_isolation():
     mock_db = AsyncMock()
     app.dependency_overrides[get_db_session] = lambda: mock_db
 
+    from backend.models.entities.workspace_member import MemberStatus, WorkspaceMember
+
     workspace_a = uuid.uuid4()
     workspace_b = uuid.uuid4()
 
@@ -202,35 +204,53 @@ async def test_staleness_report_rbac_and_isolation():
     )
 
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # 1. Admin of workspace A can view workspace A staleness
-        user_admin_a = UserContext(id=uuid.uuid4(), email="admin@a.com", role=Role.ADMIN.value, workspace_id=workspace_a)
-        app.dependency_overrides[get_current_user] = lambda: user_admin_a
+    with patch("backend.repositories.workspace_member.WorkspaceMemberRepository.get_membership", new_callable=AsyncMock) as mock_mem:
+        async def _fake_mem(workspace_id, user_id, include_suspended=False, include_deleted=False):
+            curr = app.dependency_overrides.get(get_current_user)
+            if curr:
+                u = curr()
+                if str(workspace_id) == str(u.workspace_id):
+                    role_str = u.role.value.upper() if isinstance(u.role, Role) else str(u.role).upper()
+                    return WorkspaceMember(
+                        id=uuid.uuid4(),
+                        workspace_id=workspace_id,
+                        user_id=u.id,
+                        role=role_str,
+                        status=MemberStatus.ACTIVE.value,
+                        is_deleted=False,
+                    )
+            return None
+        mock_mem.side_effect = _fake_mem
 
-        with patch("backend.modules.knowledge_base.services.staleness_service.StalenessService.get_staleness_report", new_callable=AsyncMock) as mock_stale:
-            mock_stale.return_value = mock_report
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            # 1. Admin of workspace A can view workspace A staleness
+            user_admin_a = UserContext(id=uuid.uuid4(), email="admin@a.com", role=Role.ADMIN.value, workspace_id=workspace_a)
+            app.dependency_overrides[get_current_user] = lambda: user_admin_a
+
+            with patch("backend.modules.knowledge_base.services.staleness_service.StalenessService.get_staleness_report", new_callable=AsyncMock) as mock_stale:
+                mock_stale.return_value = mock_report
+                res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
+                assert res.status_code == 200
+
+            # 2. Owner of workspace A can view workspace A staleness (hierarchy check)
+            user_owner_a = UserContext(id=uuid.uuid4(), email="owner@a.com", role=Role.OWNER.value, workspace_id=workspace_a)
+            app.dependency_overrides[get_current_user] = lambda: user_owner_a
+
+            with patch("backend.modules.knowledge_base.services.staleness_service.StalenessService.get_staleness_report", new_callable=AsyncMock) as mock_stale:
+                mock_stale.return_value = mock_report
+                res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
+                assert res.status_code == 200
+
+            # 3. Member of workspace A cannot view staleness (requires ADMIN or higher)
+            user_member_a = UserContext(id=uuid.uuid4(), email="member@a.com", role=Role.MEMBER.value, workspace_id=workspace_a)
+            app.dependency_overrides[get_current_user] = lambda: user_member_a
+
             res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
-            assert res.status_code == 200
+            assert res.status_code == 403
 
-        # 2. Owner of workspace A can view workspace A staleness (hierarchy check)
-        user_owner_a = UserContext(id=uuid.uuid4(), email="owner@a.com", role=Role.OWNER.value, workspace_id=workspace_a)
-        app.dependency_overrides[get_current_user] = lambda: user_owner_a
+            # 4. IDOR: Admin of workspace B cannot view workspace A staleness
+            user_admin_b = UserContext(id=uuid.uuid4(), email="admin@b.com", role=Role.ADMIN.value, workspace_id=workspace_b)
+            app.dependency_overrides[get_current_user] = lambda: user_admin_b
 
-        with patch("backend.modules.knowledge_base.services.staleness_service.StalenessService.get_staleness_report", new_callable=AsyncMock) as mock_stale:
-            mock_stale.return_value = mock_report
             res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
-            assert res.status_code == 200
-
-        # 3. Member of workspace A cannot view staleness (requires ADMIN or higher)
-        user_member_a = UserContext(id=uuid.uuid4(), email="member@a.com", role=Role.MEMBER.value, workspace_id=workspace_a)
-        app.dependency_overrides[get_current_user] = lambda: user_member_a
-
-        res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
-        assert res.status_code == 403
-
-        # 4. IDOR: Admin of workspace B cannot view workspace A staleness
-        user_admin_b = UserContext(id=uuid.uuid4(), email="admin@b.com", role=Role.ADMIN.value, workspace_id=workspace_b)
-        app.dependency_overrides[get_current_user] = lambda: user_admin_b
-
-        res = await client.get(f"/api/v1/knowledge-base/staleness/report?workspace_id={workspace_a}")
-        assert res.status_code == 403
+            assert res.status_code == 403

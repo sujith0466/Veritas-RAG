@@ -25,6 +25,18 @@ class ChunkDTO(BaseModel):
     metadata_json: dict[str, Any] = Field(
         default_factory=dict, description="Custom tags, table column headers, AST info"
     )
+    chunk_role: str = Field(
+        default="flat", description="Hierarchical role: 'flat', 'parent', or 'child'"
+    )
+    is_indexable: bool = Field(
+        default=True, description="Whether this chunk should be embedded and vector-indexed"
+    )
+    temp_id: str | None = Field(
+        default=None, description="Transient identifier for parent-child linking before DB insert"
+    )
+    parent_temp_id: str | None = Field(
+        default=None, description="Transient reference to parent ChunkDTO.temp_id"
+    )
 
 
 class ChunkRelationshipDTO(BaseModel):
@@ -79,6 +91,8 @@ class ChunkResponse(BaseModel):
     previous_chunk_id: uuid.UUID | None = None
     next_chunk_id: uuid.UUID | None = None
     parent_chunk_id: uuid.UUID | None = None
+    chunk_role: str = "flat"
+    is_indexable: bool = True
     page_numbers: list[int] | None = None
     section_path: list[str] | None = None
     is_embedded: bool = False

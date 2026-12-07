@@ -156,14 +156,17 @@ async def test_request_otp_cooldown_and_velocity_limits_on_email_hash():
         async with session_factory() as session:
             service = PasswordResetService(session)
 
-            # First call succeeds
-            await service.request_recovery_code(user["email"])
-
-            # Second immediate call should trigger cooldown 429
-            with pytest.raises(HTTPException) as exc_info:
+            mock_provider = AsyncMock()
+            mock_provider.send_otp_email = AsyncMock(return_value=True)
+            with patch("backend.services.auth.password_reset_service.get_email_provider", return_value=mock_provider):
+                # First call succeeds
                 await service.request_recovery_code(user["email"])
-            assert exc_info.value.status_code == 429
-            assert "Please wait" in str(exc_info.value.detail)
+
+                # Second immediate call should trigger cooldown 429
+                with pytest.raises(HTTPException) as exc_info:
+                    await service.request_recovery_code(user["email"])
+                assert exc_info.value.status_code == 429
+                assert "Please wait" in str(exc_info.value.detail)
     finally:
         await cleanup_test_user(user["id"], user["workspace_id"])
 
