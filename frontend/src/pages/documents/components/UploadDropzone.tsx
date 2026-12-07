@@ -4,7 +4,7 @@ import { Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-rea
 import { Button, Card, Badge } from '@/components/common'
 import { cn } from '@/utils/cn'
 
-const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.json', '.yaml', '.xml', '.sql', '.py', '.js', '.log', '.zip']
+const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.json', '.html', '.yaml', '.yml', '.xml', '.zip']
 const MAX_SIZE_BYTES = 50 * 1024 * 1024 // 50 MB
 
 export interface UploadDropzoneProps {

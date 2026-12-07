@@ -85,16 +85,58 @@ class HtmlExtractor(BaseExtractor):
         text_blocks: list[str] = []
         body = doc.body if doc.body is not None else doc
 
-        target_tags = {"h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "td", "th", "dt", "dd"}
+        target_tags = {
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "p",
+            "li",
+            "blockquote",
+            "pre",
+            "table",
+            "dt",
+            "dd",
+        }
         for el in body.iter():
             tag = el.tag.lower() if isinstance(el.tag, str) else ""
             if tag in target_tags and not any(
                 (isinstance(p.tag, str) and p.tag.lower() in target_tags)
                 for p in el.iterancestors()
             ):
-                text = (el.text_content() or "").strip()
-                if text:
-                    text_blocks.append(text)
+                if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+                    text = " ".join((el.text_content() or "").split())
+                    if text:
+                        level = int(tag[1])
+                        text_blocks.append(f"{'#' * level} {text}")
+                elif tag == "pre":
+                    code_text = (el.text_content() or "").strip("\n")
+                    if code_text.strip():
+                        text_blocks.append(f"```\n{code_text}\n```")
+                elif tag == "table":
+                    tbl_rows: list[str] = []
+                    max_cols = 0
+                    for tr in el.xpath(".//tr"):
+                        cells = [
+                            " ".join((cell.text_content() or "").split())
+                            for cell in tr.xpath("./th|./td")
+                        ]
+                        if any(cells):
+                            max_cols = max(max_cols, len(cells))
+                            tbl_rows.append("| " + " | ".join(cells) + " |")
+                    if tbl_rows:
+                        if max_cols > 0:
+                            divider = "| " + " | ".join(["---"] * max_cols) + " |"
+                            tbl_lines = [tbl_rows[0], divider, *tbl_rows[1:]]
+                        else:
+                            tbl_lines = tbl_rows
+                        text_blocks.append("\n".join(tbl_lines))
+                else:
+                    text = (el.text_content() or "").strip()
+                    if text:
+                        text_blocks.append(text)
 
         if not text_blocks:
             full_text = body.text_content()
@@ -142,7 +184,7 @@ class HtmlExtractor(BaseExtractor):
                 raw_html,
                 include_links=True,
                 include_tables=True,
-                output_format="txt",
+                output_format="markdown",
             )
             return (traf_text.strip() if traf_text else ""), metadata
         except Exception as traf_err:

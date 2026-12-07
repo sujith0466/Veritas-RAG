@@ -59,18 +59,45 @@ class DOCXExtractor(BaseExtractor):
                 # Attempt python-docx first, otherwise native ZIP/XML extraction
                 try:
                     import docx
+                    from docx.oxml.ns import qn
+                    from docx.table import Table
+                    from docx.text.paragraph import Paragraph
 
                     doc = docx.Document(io.BytesIO(docx_bytes))
-                    for p in doc.paragraphs:
-                        if p.text and p.text.strip():
-                            paragraphs_out.append(p.text.strip())
-                    for table in doc.tables:
-                        for row in table.rows:
-                            row_text = " | ".join(
-                                cell.text.strip() for cell in row.cells if cell.text.strip()
-                            )
-                            if row_text:
-                                paragraphs_out.append(row_text)
+                    body = doc.element.body
+                    for child in body.iterchildren():
+                        if child.tag == qn("w:p"):
+                            p = Paragraph(child, doc)
+                            txt = p.text.strip() if p.text else ""
+                            if not txt:
+                                continue
+                            style_name = getattr(getattr(p, "style", None), "name", "") or ""
+                            if style_name.lower().startswith("heading "):
+                                suffix = style_name.split(" ", 1)[1].strip()
+                                if suffix.isdigit():
+                                    level = max(1, min(6, int(suffix)))
+                                    paragraphs_out.append(f"{'#' * level} {txt}")
+                                    continue
+                            paragraphs_out.append(txt)
+                        elif child.tag == qn("w:tbl"):
+                            table = Table(child, doc)
+                            tbl_rows: list[str] = []
+                            max_cols = 0
+                            for row in table.rows:
+                                cells = [
+                                    cell.text.replace("\n", " ").strip()
+                                    for cell in row.cells
+                                ]
+                                if any(cells):
+                                    max_cols = max(max_cols, len(cells))
+                                    tbl_rows.append("| " + " | ".join(cells) + " |")
+                            if tbl_rows:
+                                if len(tbl_rows) >= 1 and max_cols > 0:
+                                    divider = "| " + " | ".join(["---"] * max_cols) + " |"
+                                    tbl_lines = [tbl_rows[0], divider, *tbl_rows[1:]]
+                                else:
+                                    tbl_lines = tbl_rows
+                                paragraphs_out.append("\n".join(tbl_lines))
                 except ImportError:
                     # Native OpenXML ZIP parsing
                     try:

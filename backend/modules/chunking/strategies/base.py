@@ -59,6 +59,108 @@ def estimate_token_count(text: str, model_name: str | None = None) -> int:
     return max(1, math.ceil(len(text) / 4.0))
 
 
+_MODEL_CONTEXT_LIMITS: dict[str, int] = {
+    "all-minilm-l6-v2": 256,
+    "sentence-transformers/all-minilm-l6-v2": 256,
+    "baai/bge-small-en-v1.5": 512,
+    "baai/bge-base-en-v1.5": 512,
+    "baai/bge-large-en-v1.5": 512,
+    "embed-multilingual-v3.0": 512,
+    "embed-english-v3.0": 512,
+    "embed-multilingual-light-v3.0": 512,
+    "text-embedding-3-large": 8191,
+    "text-embedding-3-small": 8191,
+    "text-embedding-ada-002": 8191,
+}
+
+
+def resolve_model_context_limit(model_name: str | None) -> int:
+    """Return conservative token context limit for an embedding model (fail-closed to 256)."""
+    if not model_name:
+        return 256
+    norm = model_name.strip().lower()
+    if norm in _MODEL_CONTEXT_LIMITS:
+        return _MODEL_CONTEXT_LIMITS[norm]
+    if "minilm" in norm:
+        return 256
+    if "bge-" in norm or "embed-" in norm:
+        return 512
+    if "text-embedding-3" in norm or "ada-002" in norm:
+        return 8191
+    return 256
+
+
+def resolve_safe_token_budget(
+    model_name: str | None = None,
+    *,
+    reranker_max_length: int = 512,
+    special_tokens_reserve: int = 2,
+    explicit_max_tokens: int | None = None,
+) -> int:
+    """Compute safe per-chunk token budget honoring both embedding model and reranker limits."""
+    model_limit = resolve_model_context_limit(model_name)
+    reranker_chunk_cap = max(64, reranker_max_length - 64)
+    hard_ceiling = max(32, min(model_limit - max(0, special_tokens_reserve), reranker_chunk_cap))
+    if explicit_max_tokens is not None and explicit_max_tokens > 0:
+        return min(explicit_max_tokens, hard_ceiling)
+    default_target = 220 if model_limit <= 256 else 420
+    return min(default_target, hard_ceiling)
+
+
+def _split_oversized_text_structurally(text: str, effective_budget: int, model_name: str | None) -> list[str]:
+    """Split oversized text along paragraph -> newline -> sentence -> word -> char boundaries."""
+    separators = ["\n\n", "\n", ". ", " "]
+
+    def _split_rec(segment: str, sep_idx: int) -> list[str]:
+        if count_model_tokens(segment, model_name=model_name) <= effective_budget:
+            return [segment]
+        if sep_idx >= len(separators):
+            # Last-resort deterministic character slice for token-dense unbroken strings (URLs/minified JSON)
+            toks = max(1, count_model_tokens(segment, model_name=model_name))
+            step_chars = max(16, int(len(segment) * (effective_budget / toks) * 0.8))
+            pieces: list[str] = []
+            pos = 0
+            while pos < len(segment):
+                end = min(len(segment), pos + step_chars)
+                while end > pos + 1 and count_model_tokens(segment[pos:end], model_name=model_name) > effective_budget:
+                    end -= max(1, (end - pos) // 4)
+                if end <= pos:
+                    end = pos + 1
+                part = segment[pos:end].strip()
+                if part:
+                    pieces.append(part)
+                pos = end
+            return pieces
+
+        sep = separators[sep_idx]
+        raw_parts = segment.split(sep)
+        if len(raw_parts) <= 1:
+            return _split_rec(segment, sep_idx + 1)
+
+        out_parts: list[str] = []
+        current = ""
+        for idx, raw_part in enumerate(raw_parts):
+            piece = f"{raw_part}." if (sep == ". " and idx < len(raw_parts) - 1 and not raw_part.endswith(".")) else raw_part
+            if not piece and sep != " ":
+                continue
+            candidate = piece if not current else f"{current}{sep if sep != '. ' else ' '}{piece}"
+            if count_model_tokens(candidate, model_name=model_name) <= effective_budget:
+                current = candidate
+            else:
+                if current:
+                    out_parts.append(current)
+                    current = ""
+                if count_model_tokens(piece, model_name=model_name) <= effective_budget:
+                    current = piece
+                else:
+                    out_parts.extend(_split_rec(piece, sep_idx + 1))
+        if current:
+            out_parts.append(current)
+        return out_parts
+
+    return [p.strip() for p in _split_rec(text, 0) if p.strip()]
+
+
 def enforce_token_budget(
     chunks: list[ChunkDTO],
     max_tokens: int,
@@ -68,7 +170,7 @@ def enforce_token_budget(
     special_tokens_reserve: int = 2,
 ) -> list[ChunkDTO]:
     """Sub-split any chunk exceeding (max_tokens - special_tokens_reserve) while preserving metadata."""
-    effective_budget = max(16, max_tokens - max(0, special_tokens_reserve))
+    effective_budget = max(1, max_tokens - max(0, special_tokens_reserve))
     out: list[ChunkDTO] = []
     prev_content: str | None = None
 
@@ -87,24 +189,85 @@ def enforce_token_budget(
                 prev_content = chunk.content
             continue
 
-        # Sub-split oversized chunk along line/word boundaries while preserving table header if present
         meta = dict(chunk.metadata_json or {})
         header_row = meta.get("header_row") if meta.get("has_table_headers") else None
-        words = chunk.content.split(" ")
-        step_words = max(1, int(len(words) * (effective_budget / max(1, tok_count)) * 0.85))
-        overlap_words = max(0, min(step_words - 1, int(step_words * (overlap_tokens / max(1, effective_budget)))))
-        idx = 0
-        sub_idx = 0
-        while idx < len(words):
-            header_prefix = f"{header_row}\n" if (header_row and sub_idx > 0) else ""
-            end = min(len(words), idx + step_words)
-            candidate = (header_prefix + " ".join(words[idx:end])).strip()
-            # Shrink if still over budget
-            while end > idx + 1 and count_model_tokens(candidate, model_name=model_name) > effective_budget:
-                end -= max(1, (end - idx) // 4)
-                candidate = (header_prefix + " ".join(words[idx:end])).strip()
+        divider_row = meta.get("divider_row") if meta.get("has_table_headers") else None
+        header_prefix = ""
+        body_text = chunk.content
+        if header_row:
+            if divider_row and chunk.content.startswith(f"{header_row}\n{divider_row}\n"):
+                header_prefix = f"{header_row}\n{divider_row}\n"
+                body_text = chunk.content[len(header_prefix) :]
+            elif chunk.content.startswith(f"{header_row}\n"):
+                header_prefix = f"{header_row}\n"
+                body_text = chunk.content[len(header_prefix) :]
+            else:
+                header_prefix = f"{header_row}\n{divider_row}\n" if divider_row else f"{header_row}\n"
+
+        header_tokens = count_model_tokens(header_prefix, model_name=model_name) if header_prefix else 0
+        min_body_reserve = min(32, max(1, effective_budget // 4))
+        oversized_header_fallback = False
+        if header_prefix and header_tokens > effective_budget - min_body_reserve:
+            # Wide table header cannot fit with body headroom; split full table safely without discarding columns
+            oversized_header_fallback = True
+            header_prefix = ""
+            sub_bodies = _split_oversized_text_structurally(chunk.content, effective_budget, model_name)
+        else:
+            body_budget = max(1, effective_budget - header_tokens)
+            sub_bodies = _split_oversized_text_structurally(body_text, body_budget, model_name)
+
+        # Optionally prepend tail overlap from previous sub-body when overlap_tokens > 0 and no table header
+        for sub_idx, body in enumerate(sub_bodies):
+            if header_prefix:
+                candidate = f"{header_prefix}{body}".strip()
+                if count_model_tokens(candidate, model_name=model_name) > effective_budget:
+                    # Boundary token merge pushed candidate slightly over budget; drop header on overflow or re-split
+                    if count_model_tokens(body, model_name=model_name) <= effective_budget:
+                        candidate = body.strip()
+                        oversized_header_fallback = True
+                    else:
+                        for piece in _split_oversized_text_structurally(candidate, effective_budget, model_name):
+                            if piece and piece != prev_content:
+                                piece_meta = {
+                                    **meta,
+                                    "token_budget_enforced": True,
+                                    "max_tokens_budget": max_tokens,
+                                    "has_table_headers": False,
+                                    "table_header_fallback": True,
+                                    "table_header_oversized": True,
+                                    "original_header_row": header_row,
+                                }
+                                if model_name:
+                                    piece_meta["tokenizer_model"] = model_name
+                                out.append(
+                                    chunk.model_copy(
+                                        update={
+                                            "chunk_index": len(out),
+                                            "content": piece,
+                                            "character_count": len(piece),
+                                            "token_count": count_model_tokens(piece, model_name=model_name),
+                                            "metadata_json": piece_meta,
+                                        }
+                                    )
+                                )
+                                prev_content = piece
+                        continue
+            elif overlap_tokens > 0 and sub_idx > 0:
+                prev_words = sub_bodies[sub_idx - 1].split()
+                tail_words = prev_words[-max(1, min(len(prev_words), overlap_tokens // 2)) :] if prev_words else []
+                with_ov = (" ".join(tail_words) + " " + body).strip() if tail_words else body
+                candidate = with_ov if count_model_tokens(with_ov, model_name=model_name) <= effective_budget else body
+            else:
+                candidate = body.strip()
+
             if candidate and candidate != prev_content:
                 sub_meta = {**meta, "token_budget_enforced": True, "max_tokens_budget": max_tokens}
+                if oversized_header_fallback:
+                    sub_meta["has_table_headers"] = False
+                    sub_meta["table_header_fallback"] = True
+                    sub_meta["table_header_oversized"] = True
+                    if header_row:
+                        sub_meta["original_header_row"] = header_row
                 if model_name:
                     sub_meta["tokenizer_model"] = model_name
                 out.append(
@@ -119,10 +282,6 @@ def enforce_token_budget(
                     )
                 )
                 prev_content = candidate
-            if end >= len(words):
-                break
-            sub_idx += 1
-            idx = max(idx + 1, end - overlap_words)
 
     return out
 

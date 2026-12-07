@@ -118,6 +118,21 @@ class UserResponse(BaseModel):
     theme_preference: str = "system"
     version: int = 1
 
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def default_timezone_if_none(cls, v: Any) -> str:
+        return v if isinstance(v, str) and v else "UTC"
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def default_language_if_none(cls, v: Any) -> str:
+        return v if isinstance(v, str) and v else "en-US"
+
+    @field_validator("theme_preference", mode="before")
+    @classmethod
+    def default_theme_if_none(cls, v: Any) -> str:
+        return v if isinstance(v, str) and v else "system"
+
     profile_data: dict[str, Any] | None
     preferences: dict[str, Any] | None
     workspace_settings: dict[str, Any] | None

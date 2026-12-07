@@ -111,7 +111,9 @@ class ChunkingService:
 
         try:
             splitter = self.factory.get_splitter(
-                strategy_name=strategy_override, mime_type=mime_type
+                strategy_name=strategy_override,
+                mime_type=mime_type,
+                text=normalized_text,
             )
             strategy_code = splitter.strategy_info.id
 
@@ -126,19 +128,65 @@ class ChunkingService:
                     "relative_path": getattr(document, "relative_path", None),
                 },
             )
+            if len(dtos) > 1:
+                dtos = self.validator.merge_small_chunks(
+                    dtos,
+                    min_characters=self.validator.min_characters,
+                    max_characters=self.validator.max_characters,
+                )
             import os
+            from backend.modules.chunking.strategies.base import (
+                enforce_token_budget,
+                resolve_safe_token_budget,
+            )
 
-            resolved_max_tokens = max_tokens_per_chunk
-            if resolved_max_tokens is None and os.getenv("ENABLE_TOKEN_AWARE_CHUNKING", "false").lower() == "true":
-                resolved_max_tokens = int(os.getenv("CHUNK_MAX_TOKENS", "220"))
-            if resolved_max_tokens is not None and resolved_max_tokens > 0:
-                from backend.modules.chunking.strategies.base import enforce_token_budget
+            resolved_model_name = embedding_model_name
+            reranker_max_len = 512
+            try:
+                from backend.core.config import get_settings
 
+                app_settings = get_settings()
+                reranker_max_len = getattr(app_settings.retrieval, "reranker_max_length", 512)
+                if not resolved_model_name and isinstance(session, AsyncSession):
+                    from backend.modules.retrieval.repositories.retrieval_repository import (
+                        RetrievalRepository,
+                    )
+
+                    spec = await RetrievalRepository(session).get_active_tenant_embedding_spec(
+                        tenant_id
+                    )
+                    if spec and spec[1]:
+                        resolved_model_name = spec[1]
+                if not resolved_model_name:
+                    emb_cfg = app_settings.embeddings
+                    provider = (emb_cfg.default_provider or "local").lower()
+                    if provider == "openai":
+                        resolved_model_name = emb_cfg.openai_model
+                    elif provider == "cohere":
+                        resolved_model_name = emb_cfg.cohere_model
+                    else:
+                        resolved_model_name = emb_cfg.local_model
+            except Exception:
+                resolved_model_name = resolved_model_name or "all-MiniLM-L6-v2"
+
+            token_aware_enabled = os.getenv("ENABLE_TOKEN_AWARE_CHUNKING", "true").lower() == "true"
+            env_max_tokens_raw = os.getenv("CHUNK_MAX_TOKENS")
+            explicit_budget = (
+                max_tokens_per_chunk
+                if max_tokens_per_chunk is not None
+                else (int(env_max_tokens_raw) if env_max_tokens_raw else None)
+            )
+            if max_tokens_per_chunk is not None or token_aware_enabled:
+                safe_budget = resolve_safe_token_budget(
+                    resolved_model_name,
+                    reranker_max_length=reranker_max_len,
+                    explicit_max_tokens=explicit_budget,
+                )
                 dtos = enforce_token_budget(
                     dtos,
-                    max_tokens=resolved_max_tokens,
-                    overlap_tokens=int(resolved_max_tokens * 0.15),
-                    model_name=embedding_model_name,
+                    max_tokens=safe_budget,
+                    overlap_tokens=int(safe_budget * 0.15),
+                    model_name=resolved_model_name,
                 )
         except ChunkStrategyNotFound as exc:
             logger.error(
@@ -166,7 +214,7 @@ class ChunkingService:
                 message=f"Splitting strategy execution crashed: {exc}"
             ) from exc
 
-        # 5. Validate DTO quotas and rules (`CHK_001`)
+        # 5. Validate DTO quotas (`CHK_001`)
         self.validator.validate_chunks(dtos)
 
         # 6. Delete any existing chunks for this version (idempotent re-chunking)
@@ -203,12 +251,34 @@ class ChunkingService:
         for idx, dto in enumerate(dtos):
             resolved_pages = dto.page_numbers
             if not resolved_pages and isinstance(page_spans, list) and page_spans:
-                probe = dto.content[:80]
-                pos = normalized_text.find(probe, text_cursor)
-                if pos == -1:
-                    pos = normalized_text.find(probe)
+                dto_meta = dto.metadata_json or {}
+                probe_source = dto.content
+                if dto_meta.get("has_table_headers") and dto_meta.get("header_row"):
+                    hdr = str(dto_meta["header_row"])
+                    div = str(dto_meta.get("divider_row") or "")
+                    for prefix in (f"{hdr}\n{div}\n", f"{hdr}\n"):
+                        if div and prefix.endswith(f"{div}\n") and probe_source.startswith(prefix):
+                            probe_source = probe_source[len(prefix) :]
+                            break
+                        if not div and probe_source.startswith(prefix):
+                            probe_source = probe_source[len(prefix) :]
+                            break
+                probes = [probe_source[:80]]
+                if len(probe_source) > 80:
+                    mid = len(probe_source) // 2
+                    probes.append(probe_source[mid : mid + 60])
+                    probes.append(probe_source[-60:])
+                pos = -1
+                for probe in probes:
+                    if not probe.strip():
+                        continue
+                    pos = normalized_text.find(probe, text_cursor)
+                    if pos == -1:
+                        pos = normalized_text.find(probe)
+                    if pos != -1:
+                        break
                 if pos != -1:
-                    end_pos = pos + len(dto.content)
+                    end_pos = pos + len(probe_source)
                     resolved_pages = [
                         int(sp["page"])
                         for sp in page_spans

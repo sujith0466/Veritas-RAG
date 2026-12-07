@@ -11,6 +11,64 @@ from backend.modules.chunking.schemas.chunk import ChunkDTO, StrategyInfoDTO
 
 from .base import BaseChunkSplitter, estimate_token_count
 from .recursive import RecursiveChunkSplitter
+from .table import TableChunkSplitter
+
+
+def _is_markdown_table_divider(line: str) -> bool:
+    stripped = line.strip()
+    if "|" not in stripped or "-" not in stripped:
+        return False
+    cells = [c.strip() for c in stripped.strip("|").split("|")]
+    return bool(cells) and all(bool(c) and set(c) <= {"-", ":"} for c in cells)
+
+
+def _split_section_tables_and_prose(section_text: str) -> list[tuple[bool, str]]:
+    """Partition a Markdown section into (is_table, block_text) segments, ignoring fenced code."""
+    lines = section_text.split("\n")
+    segments: list[tuple[bool, str]] = []
+    prose_buf: list[str] = []
+    in_fence = False
+    fence_marker = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        ls = line.lstrip()
+        if ls.startswith("```") or ls.startswith("~~~"):
+            marker = ls[:3]
+            if not in_fence:
+                in_fence = True
+                fence_marker = marker
+            elif marker == fence_marker:
+                in_fence = False
+                fence_marker = ""
+            prose_buf.append(line)
+            i += 1
+            continue
+        if (
+            not in_fence
+            and line.lstrip().startswith("|")
+            and i + 1 < len(lines)
+            and _is_markdown_table_divider(lines[i + 1])
+        ):
+            if prose_buf:
+                prose_text = "\n".join(prose_buf).strip()
+                if prose_text:
+                    segments.append((False, prose_text))
+                prose_buf = []
+            tbl_lines = [line, lines[i + 1]]
+            i += 2
+            while i < len(lines) and lines[i].lstrip().startswith("|"):
+                tbl_lines.append(lines[i])
+                i += 1
+            segments.append((True, "\n".join(tbl_lines).strip()))
+            continue
+        prose_buf.append(line)
+        i += 1
+    if prose_buf:
+        prose_text = "\n".join(prose_buf).strip()
+        if prose_text:
+            segments.append((False, prose_text))
+    return segments
 
 
 class MarkdownChunkSplitter(BaseChunkSplitter):
@@ -28,7 +86,6 @@ class MarkdownChunkSplitter(BaseChunkSplitter):
             supported_mime_types=["text/markdown", "text/x-markdown"],
             default_max_characters=1000,
             default_overlap_characters=200,
-            is_placeholder=False,
         )
 
     def split_text(
@@ -85,32 +142,41 @@ class MarkdownChunkSplitter(BaseChunkSplitter):
         if current_lines:
             sections.append((list(current_path), "\n".join(current_lines)))
 
-        # Sub-split large section blocks using recursive character splitting
+        # Sub-split large section blocks using TableChunkSplitter for tables and recursive splitting for prose
         recursive_sub = RecursiveChunkSplitter()
+        table_sub = TableChunkSplitter()
         dtos: list[ChunkDTO] = []
 
         for breadcrumb, section_content in sections:
             if not section_content.strip():
                 continue
-            if len(section_content) <= max_characters:
-                dtos.append(
-                    ChunkDTO(
-                        chunk_index=len(dtos),
-                        content=section_content.strip(),
-                        character_count=len(section_content.strip()),
-                        token_count=estimate_token_count(section_content.strip()),
-                        section_path=breadcrumb,
-                        metadata_json=dict(base_meta),
+            for is_table, block in _split_section_tables_and_prose(section_content):
+                if is_table:
+                    sub_chunks = table_sub.split_text(
+                        block, max_characters, 0, base_meta
                     )
-                )
-            else:
-                # Sub-split long sections
-                sub_chunks = recursive_sub.split_text(
-                    section_content, max_characters, overlap_characters, base_meta
-                )
-                for sc in sub_chunks:
-                    sc.chunk_index = len(dtos)
-                    sc.section_path = breadcrumb
-                    dtos.append(sc)
+                    for sc in sub_chunks:
+                        sc.chunk_index = len(dtos)
+                        sc.section_path = breadcrumb
+                        dtos.append(sc)
+                elif len(block) <= max_characters:
+                    dtos.append(
+                        ChunkDTO(
+                            chunk_index=len(dtos),
+                            content=block,
+                            character_count=len(block),
+                            token_count=estimate_token_count(block),
+                            section_path=breadcrumb,
+                            metadata_json=dict(base_meta),
+                        )
+                    )
+                else:
+                    sub_chunks = recursive_sub.split_text(
+                        block, max_characters, overlap_characters, base_meta
+                    )
+                    for sc in sub_chunks:
+                        sc.chunk_index = len(dtos)
+                        sc.section_path = breadcrumb
+                        dtos.append(sc)
 
         return dtos

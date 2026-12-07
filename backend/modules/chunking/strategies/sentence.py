@@ -10,7 +10,7 @@ from typing import Any
 from backend.modules.chunking.schemas.chunk import ChunkDTO, StrategyInfoDTO
 
 from .base import BaseChunkSplitter, estimate_token_count
-from .recursive import _merge_splits
+from .recursive import RecursiveChunkSplitter, _merge_splits
 
 
 class SentenceChunkSplitter(BaseChunkSplitter):
@@ -51,9 +51,22 @@ class SentenceChunkSplitter(BaseChunkSplitter):
         )
 
         dtos: list[ChunkDTO] = []
+        recursive_fallback: RecursiveChunkSplitter | None = None
         for chunk_text in merged:
             cleaned = chunk_text.strip()
             if not cleaned:
+                continue
+            if len(cleaned) > max_characters:
+                if recursive_fallback is None:
+                    recursive_fallback = RecursiveChunkSplitter()
+                for sub in recursive_fallback.split_text(
+                    cleaned,
+                    max_characters=max_characters,
+                    overlap_characters=overlap_characters,
+                    base_metadata=base_meta,
+                ):
+                    sub.chunk_index = len(dtos)
+                    dtos.append(sub)
                 continue
             dtos.append(
                 ChunkDTO(
@@ -102,9 +115,22 @@ class ParagraphChunkSplitter(BaseChunkSplitter):
         )
 
         dtos: list[ChunkDTO] = []
+        recursive_fallback: RecursiveChunkSplitter | None = None
         for chunk_text in merged:
             cleaned = chunk_text.strip()
             if not cleaned:
+                continue
+            if len(cleaned) > max_characters:
+                if recursive_fallback is None:
+                    recursive_fallback = RecursiveChunkSplitter()
+                for sub in recursive_fallback.split_text(
+                    cleaned,
+                    max_characters=max_characters,
+                    overlap_characters=overlap_characters,
+                    base_metadata=base_meta,
+                ):
+                    sub.chunk_index = len(dtos)
+                    dtos.append(sub)
                 continue
             dtos.append(
                 ChunkDTO(

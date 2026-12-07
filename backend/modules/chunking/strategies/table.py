@@ -6,6 +6,8 @@ CodeChunkSplitter detects language structure (`def`, `class`, `function`, braces
 code files without breaking syntax structures.
 """
 
+import csv
+import io
 from typing import Any
 
 from backend.modules.chunking.schemas.chunk import ChunkDTO, StrategyInfoDTO
@@ -44,21 +46,46 @@ class TableChunkSplitter(BaseChunkSplitter):
             return []
 
         base_meta = base_metadata or {}
-        lines = [line.strip() for line in text.strip().split("\n") if line.strip()]
-        if not lines:
+        stripped = text.strip()
+        raw_lines = [line.strip() for line in stripped.split("\n") if line.strip()]
+        if not raw_lines:
             return []
 
+        divider_row: str | None = None
         # Check if Markdown table format (| col1 | col2 |)
-        if lines[0].startswith("|") and len(lines) >= 2 and "|" in lines[1]:
-            header_row = lines[0]
-            divider_row = lines[1]
-            data_rows = lines[2:]
+        if raw_lines[0].startswith("|") and len(raw_lines) >= 2 and "|" in raw_lines[1]:
+            header_row = raw_lines[0]
+            divider_row = raw_lines[1]
+            data_rows = raw_lines[2:]
             header_prefix = f"{header_row}\n{divider_row}\n"
         else:
-            # Assume CSV or plain header
-            header_row = lines[0]
-            data_rows = lines[1:]
+            # Parse CSV/TSV safely (handles quoted fields & multiline cells)
+            delimiter = "\t" if ("\t" in raw_lines[0] and "," not in raw_lines[0]) else ","
+            parsed_rows: list[str] = []
+            try:
+                reader = csv.reader(io.StringIO(stripped), delimiter=delimiter)
+                for row_cells in reader:
+                    if not any(cell.strip() for cell in row_cells):
+                        continue
+                    buf = io.StringIO()
+                    writer = csv.writer(buf, delimiter=delimiter, lineterminator="")
+                    writer.writerow([c.replace("\n", " ").strip() for c in row_cells])
+                    parsed_rows.append(buf.getvalue())
+            except csv.Error:
+                parsed_rows = raw_lines
+            if not parsed_rows:
+                parsed_rows = raw_lines
+            header_row = parsed_rows[0]
+            data_rows = parsed_rows[1:]
             header_prefix = f"{header_row}\n"
+
+        table_meta: dict[str, Any] = {
+            **base_meta,
+            "has_table_headers": True,
+            "header_row": header_row,
+        }
+        if divider_row is not None:
+            table_meta["divider_row"] = divider_row
 
         dtos: list[ChunkDTO] = []
         if not data_rows:
@@ -69,13 +96,24 @@ class TableChunkSplitter(BaseChunkSplitter):
                     content=chunk_content,
                     character_count=len(chunk_content),
                     token_count=estimate_token_count(chunk_content),
-                    metadata_json={
-                        **base_meta,
-                        "has_table_headers": True,
-                        "header_row": header_row,
-                    },
+                    metadata_json=dict(table_meta),
                 )
             ]
+
+        if len(header_prefix) >= max(16, max_characters - 32):
+            fallback_meta = {
+                **base_meta,
+                "has_table_headers": False,
+                "table_header_fallback": True,
+                "table_header_oversized": True,
+                "original_header_row": header_row,
+            }
+            return RecursiveChunkSplitter().split_text(
+                stripped,
+                max_characters=max_characters,
+                overlap_characters=0,
+                base_metadata=fallback_meta,
+            )
 
         current_rows: list[str] = []
         current_len = len(header_prefix)
@@ -91,11 +129,7 @@ class TableChunkSplitter(BaseChunkSplitter):
                             content=chunk_content.strip(),
                             character_count=len(chunk_content.strip()),
                             token_count=estimate_token_count(chunk_content.strip()),
-                            metadata_json={
-                                **base_meta,
-                                "has_table_headers": True,
-                                "header_row": header_row,
-                            },
+                            metadata_json=dict(table_meta),
                         )
                     )
                     current_rows = []
@@ -109,11 +143,7 @@ class TableChunkSplitter(BaseChunkSplitter):
                             content=chunk_content.strip(),
                             character_count=len(chunk_content.strip()),
                             token_count=estimate_token_count(chunk_content.strip()),
-                            metadata_json={
-                                **base_meta,
-                                "has_table_headers": True,
-                                "header_row": header_row,
-                            },
+                            metadata_json=dict(table_meta),
                         )
                     )
                 continue
@@ -126,11 +156,7 @@ class TableChunkSplitter(BaseChunkSplitter):
                         content=chunk_content.strip(),
                         character_count=len(chunk_content.strip()),
                         token_count=estimate_token_count(chunk_content.strip()),
-                        metadata_json={
-                            **base_meta,
-                            "has_table_headers": True,
-                            "header_row": header_row,
-                        },
+                        metadata_json=dict(table_meta),
                     )
                 )
                 current_rows = []
@@ -146,11 +172,7 @@ class TableChunkSplitter(BaseChunkSplitter):
                     content=chunk_content.strip(),
                     character_count=len(chunk_content.strip()),
                     token_count=estimate_token_count(chunk_content.strip()),
-                    metadata_json={
-                        **base_meta,
-                        "has_table_headers": True,
-                        "header_row": header_row,
-                    },
+                    metadata_json=dict(table_meta),
                 )
             )
 
@@ -177,8 +199,8 @@ class CodeChunkSplitter(BaseChunkSplitter):
     def strategy_info(self) -> StrategyInfoDTO:
         return StrategyInfoDTO(
             id="code",
-            display_name="Source Code AST",
-            description="Splits source code using Abstract Syntax Tree rules (functions, classes) for supported languages.",
+            display_name="Source Code Structure",
+            description="Splits source code along function, class, and block boundaries.",
             status="supported",
             supported_mime_types=[
                 "application/x-python",
@@ -212,6 +234,7 @@ class CodeChunkSplitter(BaseChunkSplitter):
         # Annotate metadata
         for dto in raw_dtos:
             dto.metadata_json["is_code_block"] = True
-            if "class " in dto.content[:50] or "def " in dto.content[:50]:
+            head = dto.content[:80]
+            if any(kw in head for kw in ("class ", "def ", "async def ", "function ", "export ")):
                 dto.metadata_json["has_definition"] = True
         return raw_dtos
