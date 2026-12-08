@@ -11,12 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 import structlog
 
-from backend.core.dependencies.auth import UserContext, require_role
+from backend.core.dependencies.auth import UserContext, is_verified_platform_admin, require_role
 from backend.core.dependencies.database import get_db
-from backend.core.dependencies.workspace import (
-    get_workspace_member_or_raise,
-    require_workspace_admin_or_owner,
-)
+from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
 
 from backend.modules.reliability.api.dependencies import (
@@ -47,19 +44,7 @@ async def _authorize_reliability_access(
     admin_only: bool = False,
 ) -> None:
     """Verify active workspace membership (and admin/owner role if ``admin_only``) with fail-closed UUID validation."""
-    user_role = Role.from_str(current_user.role) if isinstance(current_user.role, str) else current_user.role
-    if user_role != Role.PLATFORM_ADMIN:
-        try:
-            ws_uuid = UUID(str(tenant_id))
-        except (ValueError, TypeError):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Forbidden: Invalid workspace context.",
-            )
-        if admin_only:
-            await require_workspace_admin_or_owner(ws_uuid, current_user, db)
-        else:
-            await get_workspace_member_or_raise(ws_uuid, current_user, db)
+    await authorize_tenant_workspace_access(tenant_id, current_user, db, admin_only=admin_only)
 
 
 @router.post(
@@ -96,7 +81,7 @@ async def _authorize_circuit_breaker_access(
 ) -> None:
     user_role = Role.from_str(current_user.role) if isinstance(current_user.role, str) else current_user.role
     if gateway.circuit_breaker.is_system_target(tenant_id, target):
-        if user_role != Role.PLATFORM_ADMIN:
+        if user_role != Role.PLATFORM_ADMIN or not await is_verified_platform_admin(db, current_user):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Platform administrator privileges required for global system circuit breakers.",

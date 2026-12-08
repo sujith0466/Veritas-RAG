@@ -14,6 +14,7 @@ from email.message import EmailMessage
 
 from backend.core.config import get_settings
 from backend.database.engine import get_session_factory
+from backend.database.rls import apply_rls_context
 from backend.services.email.provider import SMTPEmailProvider, EmailConfigurationError
 from backend.models.entities.notification_delivery_log import NotificationDeliveryLog
 
@@ -51,6 +52,11 @@ async def _async_send_email(task, tenant_id: uuid.UUID | None, subject: str, to_
 
     # Pre-record pending state
     async with get_session_factory()() as session:
+        await apply_rls_context(
+            session,
+            tenant_id=str(tenant_id) if tenant_id else None,
+            bypass=(tenant_id is None),
+        )
         log = NotificationDeliveryLog(
             tenant_id=tenant_id,
             type="EMAIL",
@@ -60,8 +66,9 @@ async def _async_send_email(task, tenant_id: uuid.UUID | None, subject: str, to_
             attempt_count=task.request.retries + 1,
         )
         session.add(log)
+        await session.flush()
+        log_id = log.id
         await session.commit()
-        await session.refresh(log)
 
     settings = get_settings()
     from_addr = settings.smtp.from_email or "noreply@raguard.ai"
@@ -89,7 +96,12 @@ async def _async_send_email(task, tenant_id: uuid.UUID | None, subject: str, to_
 
     # Update delivery log
     async with get_session_factory()() as session:
-        log_obj = await session.get(NotificationDeliveryLog, log.id)
+        await apply_rls_context(
+            session,
+            tenant_id=str(tenant_id) if tenant_id else None,
+            bypass=(tenant_id is None),
+        )
+        log_obj = await session.get(NotificationDeliveryLog, log_id)
         if log_obj:
             log_obj.status = status
             log_obj.error_message = error_msg

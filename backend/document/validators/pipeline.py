@@ -11,7 +11,7 @@ from backend.document.utils.hashing import calculate_sha256
 from .mime_magic import validate_extension_and_mime
 from .sanitization import sanitize_filename
 from .size import validate_size
-from .virus_scan import CleanPassScanner, VirusScanner
+from .virus_scan import VirusScanner, get_virus_scanner
 
 
 @dataclass
@@ -30,7 +30,7 @@ class ValidationPipeline:
     """Orchestrates sequential multi-layer file validation and security screening."""
 
     def __init__(self, virus_scanner: VirusScanner | None = None) -> None:
-        self.virus_scanner = virus_scanner or CleanPassScanner()
+        self.virus_scanner = virus_scanner or get_virus_scanner()
 
     async def validate(
         self,

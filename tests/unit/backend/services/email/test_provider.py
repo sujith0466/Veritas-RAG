@@ -9,6 +9,7 @@ def mock_settings():
     with patch("backend.services.email.provider.get_settings") as mock_get:
         # Provide valid config to test sending logic
         settings = mock_get.return_value
+        settings.frontend_url = "https://app.veritas-rag.internal"
         settings.smtp = SmtpSettings(
             SMTP_HOST="smtp.example.com",
             SMTP_PORT=587,
@@ -24,6 +25,7 @@ def mock_settings():
 def mock_unconfigured_settings():
     with patch("backend.services.email.provider.get_settings") as mock_get:
         settings = mock_get.return_value
+        settings.frontend_url = "https://app.veritas-rag.internal"
         settings.smtp = SmtpSettings(
             SMTP_HOST="",
             SMTP_PORT=587
@@ -78,3 +80,58 @@ async def test_send_invitation_email_formats_correctly(mock_delay, mock_settings
     assert "invited to join Test Workspace" in kwargs["subject"]
     assert "inviteToken123" in kwargs["text_content"]
     assert "https://app.veritas-rag.internal/invitations/accept?token=inviteToken123" in kwargs["text_content"]
+
+
+def test_resend_smtp_settings_require_password_when_user_set():
+    incomplete = SmtpSettings(
+        SMTP_HOST="smtp.resend.com",
+        SMTP_PORT=465,
+        SMTP_USER="resend",
+        SMTP_PASSWORD="",
+        SMTP_FROM_EMAIL="onboarding@resend.dev",
+        SMTP_TLS_MODE="tls",
+    )
+    assert incomplete.is_configured is False
+
+    complete = SmtpSettings(
+        SMTP_HOST="smtp.resend.com",
+        SMTP_PORT=465,
+        SMTP_USER="resend",
+        SMTP_PASSWORD="re_test_dummy_key",
+        SMTP_FROM_EMAIL="onboarding@resend.dev",
+        SMTP_TLS_MODE="tls",
+    )
+    assert complete.is_configured is True
+
+
+@pytest.mark.asyncio
+async def test_resend_implicit_tls_port_465_send_message():
+    from email.message import EmailMessage
+
+    with patch("backend.services.email.provider.get_settings") as mock_get:
+        mock_get.return_value.smtp = SmtpSettings(
+            SMTP_HOST="smtp.resend.com",
+            SMTP_PORT=465,
+            SMTP_USER="resend",
+            SMTP_PASSWORD="re_test_dummy_key",
+            SMTP_FROM_EMAIL="onboarding@resend.dev",
+            SMTP_TLS_MODE="tls",
+            SMTP_TIMEOUT=10.0,
+        )
+        provider = SMTPEmailProvider()
+        msg = EmailMessage()
+        msg["Subject"] = "Test"
+        msg["From"] = "onboarding@resend.dev"
+        msg["To"] = "user@example.com"
+        msg.set_content("Hello")
+
+        with patch("backend.services.email.provider.aiosmtplib.send", new_callable=AsyncMock) as mock_send:
+            ok = await provider.send_message(msg)
+            assert ok is True
+            mock_send.assert_awaited_once()
+            _, kwargs = mock_send.call_args
+            assert kwargs["hostname"] == "smtp.resend.com"
+            assert kwargs["port"] == 465
+            assert kwargs["username"] == "resend"
+            assert kwargs["use_tls"] is True
+            assert kwargs["start_tls"] is False

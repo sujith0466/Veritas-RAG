@@ -39,10 +39,10 @@ router = APIRouter(tags=["Storage & Ingestion"])
 class PresignedUploadRequest(BaseModel):
     """Schema for requesting a presigned direct-to-S3 upload URL."""
 
-    filename: str = Field(..., description="Original filename")
-    file_size_bytes: int = Field(..., gt=0, description="File size in bytes")
-    mime_type: str = Field(..., description="MIME content type")
-    checksum_sha256: str | None = Field(default=None, description="Optional SHA256 checksum")
+    filename: str = Field(..., min_length=1, max_length=255, description="Original filename")
+    file_size_bytes: int = Field(..., gt=0, le=52_428_800, description="File size in bytes")
+    mime_type: str = Field(..., min_length=1, max_length=128, description="MIME content type")
+    checksum_sha256: str | None = Field(default=None, max_length=64, description="Optional SHA256 checksum")
     folder_id: uuid.UUID | None = Field(default=None, description="Target folder ID")
 
 

@@ -16,7 +16,7 @@ from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import require_role
 from backend.core.dependencies.database import get_db
-from backend.core.dependencies.workspace import get_workspace_member_or_raise, require_workspace_admin_or_owner
+from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
 from backend.document.repositories import DocumentRepository
 from backend.modules.chunking.schemas.chunk import (
@@ -37,17 +37,7 @@ router = APIRouter(prefix="/chunks", tags=["Chunking Foundation"])
 async def _verify_workspace_access(
     tenant_id: str, user: UserContext, session: AsyncSession, admin_only: bool = False
 ) -> None:
-    role_val = Role.from_str(user.role) if isinstance(user.role, str) else user.role
-    if role_val == Role.PLATFORM_ADMIN:
-        return
-    try:
-        ws_uuid = uuid.UUID(str(tenant_id))
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid workspace context")
-    if admin_only:
-        await require_workspace_admin_or_owner(ws_uuid, user, session)
-    else:
-        await get_workspace_member_or_raise(ws_uuid, user, session)
+    await authorize_tenant_workspace_access(tenant_id, user, session, admin_only=admin_only)
 
 
 def _build_metadata(request: Request) -> ResponseMetadata:

@@ -33,6 +33,7 @@ if sys.platform == "win32":
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 import structlog
 
 from backend.core.auth.middleware import JWTAuthenticationMiddleware
@@ -188,9 +189,9 @@ def create_app() -> FastAPI:
             "Self-Correcting Retrieval-Augmented Generation."
         ),
         version=settings.app.version,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url=None if settings.app.is_production else "/docs",
+        redoc_url=None if settings.app.is_production else "/redoc",
+        openapi_url=None if settings.app.is_production else "/openapi.json",
         lifespan=lifespan,
     )
 
@@ -249,6 +250,12 @@ def create_app() -> FastAPI:
         allow_methods=settings.security.cors_allow_methods,
         allow_headers=settings.security.cors_allow_headers,
     )
+
+    if settings.security.allowed_hosts:
+        app.add_middleware(
+            TrustedHostMiddleware,
+            allowed_hosts=settings.security.allowed_hosts,
+        )
 
     # ── 5. Mount API routers ──────────────────────────────────────────────────
     _register_routes(app)

@@ -289,6 +289,13 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                 await session.commit()
 
                 stream = await storage.get_stream(version.storage_object.object_key)
+                if doc.source_type != "website":
+                    from backend.document.validators import get_virus_scanner
+
+                    await get_virus_scanner().scan(
+                        stream,
+                        doc.original_filename or doc.filename or "document",
+                    )
                 val_duration = (time.perf_counter() - t0) * 1000.0
                 stage_metrics.append(
                     StageMetricDTO(

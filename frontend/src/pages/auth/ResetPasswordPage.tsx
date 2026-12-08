@@ -2,10 +2,31 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Lock, CheckCircle2, AlertCircle } from 'lucide-react'
 import { authService } from '@/services/auth/authService'
+import { PasswordStrength } from '@/components/auth/PasswordStrength'
+
+function validatePasswordComplexity(password: string): string | null {
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters long.'
+  }
+  if (new TextEncoder().encode(password).length > 72) {
+    return 'Password must not exceed 72 bytes.'
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must include uppercase, lowercase, number, and special character.'
+  }
+  return null
+}
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
-  const token = searchParams.get('token')
+  const [token] = useState<string | null>(() => {
+    const queryToken = searchParams.get('token')
+    if (queryToken) return queryToken
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#token=')) {
+      return decodeURIComponent(window.location.hash.slice('#token='.length))
+    }
+    return null
+  })
   const navigate = useNavigate()
 
   const [password, setPassword] = useState('')
@@ -17,6 +38,11 @@ export function ResetPasswordPage() {
   useEffect(() => {
     if (!token) {
       setError('Invalid or missing reset token.')
+      return
+    }
+    // Scrub sensitive reset token from browser URL bar / history immediately after capture
+    if (typeof window !== 'undefined' && (window.location.search || window.location.hash)) {
+      window.history.replaceState(null, '', window.location.pathname)
     }
   }, [token])
 
@@ -27,8 +53,9 @@ export function ResetPasswordPage() {
       setError('Passwords do not match.')
       return
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    const complexityError = validatePasswordComplexity(password)
+    if (complexityError) {
+      setError(complexityError)
       return
     }
 
@@ -39,7 +66,12 @@ export function ResetPasswordPage() {
       await authService.resetPassword(token, password)
       setIsSuccess(true)
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || err.response?.data?.message || 'Failed to reset password. The link may have expired.')
+      setError(
+        err?.message ||
+          err?.response?.data?.error?.message ||
+          err?.response?.data?.message ||
+          'Failed to reset password. The link may have expired.'
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -89,9 +121,17 @@ export function ResetPasswordPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="p-3 bg-red-50 text-red-600 flex gap-2 text-sm rounded-lg border border-red-100">
-            <AlertCircle className="h-5 w-5 shrink-0" />
-            <span>{error}</span>
+          <div className="p-3 bg-red-50 text-red-600 flex flex-col gap-2 text-sm rounded-lg border border-red-100">
+            <div className="flex gap-2">
+              <AlertCircle className="h-5 w-5 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <Link
+              to="/auth/forgot-password"
+              className="text-xs font-medium text-brand-700 hover:text-brand-800 underline self-start ml-7"
+            >
+              Request a new recovery link
+            </Link>
           </div>
         )}
 
@@ -111,6 +151,7 @@ export function ResetPasswordPage() {
               disabled={!token || isSubmitting}
             />
           </div>
+          <PasswordStrength password={password} />
         </div>
 
         <div className="space-y-2">

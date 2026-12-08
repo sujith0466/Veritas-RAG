@@ -132,6 +132,21 @@ async def upload_document(
     _rate_limit: None = Depends(RateLimit("document_upload", limit=20, window=60, domain="documents", key_type="composite", degradation_policy="fail_closed")),
 ) -> SuccessResponse[UploadResponse]:
     """Handle synchronous upload screening, storage persistence, and Celery job dispatch."""
+    from backend.core.config import get_settings
+
+    max_upload_bytes = get_settings().security.max_upload_size_bytes
+    content_length_hdr = request.headers.get("content-length")
+    if content_length_hdr is not None:
+        try:
+            # Allow up to 1 MiB overhead for multipart form boundaries/metadata
+            if int(content_length_hdr) > max_upload_bytes + 1_048_576:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Uploaded payload exceeds maximum allowed size.",
+                )
+        except ValueError:
+            pass
+
     tenant_id, owner_id = _resolve_tenant_and_owner(user)
     await _require_doc_membership(tenant_id, user, session)
 

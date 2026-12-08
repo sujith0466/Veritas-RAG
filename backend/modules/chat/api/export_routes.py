@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.auth.context import UserContext
-from backend.core.dependencies.auth import get_current_user
+from backend.core.dependencies.auth import get_current_user, is_verified_platform_admin
 from backend.core.dependencies.database import (
     get_db,
     get_workspace_member_repository,
@@ -34,6 +34,7 @@ async def _verify_workspace_access(
     user: UserContext,
     member_repo: WorkspaceMemberRepository,
     allowed_roles: tuple[str, ...] = (WorkspaceRole.OWNER.value, WorkspaceRole.ADMIN.value),
+    session: AsyncSession | None = None,
 ) -> None:
     """Verify the user is a member of the workspace with the required role.
 
@@ -47,6 +48,12 @@ async def _verify_workspace_access(
             detail="Platform diagnostic roles are strictly excluded from chat exports.",
         )
     if user_role == Role.PLATFORM_ADMIN or getattr(user, "is_platform_admin", False):
+        db_session = session or getattr(member_repo, "session", None)
+        if db_session is None or not await is_verified_platform_admin(db_session, user):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Forbidden: Platform administrator verification failed.",
+            )
         return
 
     membership: WorkspaceMember | None = await member_repo.get_membership(
@@ -79,6 +86,7 @@ async def export_chat_history(
     member_repo: WorkspaceMemberRepository = Depends(get_workspace_member_repository),
     workspace_repo: WorkspaceRepository = Depends(get_workspace_repository),
     repo: ChatRepository = Depends(get_chat_repository_with_db),
+    session: AsyncSession = Depends(get_db),
     _rate_limit: None = Depends(RateLimit("chat_export", limit=10, window=60, domain="chat", key_type="composite", degradation_policy="fail_open")),
 ):
     """Export workspace chat history as JSON or CSV.
@@ -92,7 +100,7 @@ async def export_chat_history(
     - Uses streaming to avoid loading the full dataset into memory.
     """
     # DB-level cross-workspace isolation and role check
-    await _verify_workspace_access(workspace_id, user, member_repo)
+    await _verify_workspace_access(workspace_id, user, member_repo, session=session)
 
     if format not in ["json", "csv"]:
         raise HTTPException(

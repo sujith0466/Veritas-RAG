@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from backend.models.entities.audit_log import AuditLog
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
-from backend.services.auth.password_reset_service import PasswordResetService
+from backend.services.auth.password_reset_service import (
+    PasswordResetService,
+    TOKEN_PURPOSE_AUTH_CHANGE,
+    _hash_purpose_token,
+)
 from backend.core.exceptions.auth import AuthenticationException
 from fastapi import HTTPException
 
@@ -25,10 +29,7 @@ async def test_request_security_code_success():
 
     mock_session = AsyncMock()
     mock_redis = AsyncMock()
-    mock_redis.get = AsyncMock(return_value=None)
-    mock_redis.set = AsyncMock()
-    mock_redis.incr = AsyncMock()
-    mock_redis.expire = AsyncMock()
+    mock_redis.eval = AsyncMock(return_value=[1, 1])
 
     service = PasswordResetService(session=mock_session)
     service.user_repo = MagicMock()
@@ -64,7 +65,7 @@ async def test_request_security_code_cooldown():
     mock_session = AsyncMock()
     mock_redis = AsyncMock()
     # Cooldown active
-    mock_redis.get = AsyncMock(side_effect=lambda key: "1" if "cooldown" in key else None)
+    mock_redis.eval = AsyncMock(return_value=[0, 1])
 
     service = PasswordResetService(session=mock_session)
     service.user_repo = MagicMock()
@@ -168,7 +169,7 @@ async def test_complete_password_change_success():
     mock_user.tenant_id = None
 
     raw_token = "valid-ephemeral-change-token-12345"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_AUTH_CHANGE, raw_token)
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
 

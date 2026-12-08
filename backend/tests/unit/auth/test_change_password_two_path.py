@@ -28,7 +28,11 @@ from backend.models.entities.audit_log import AuditLog
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
 from backend.models.entities.user_session import UserSession
-from backend.services.auth.password_reset_service import PasswordResetService
+from backend.services.auth.password_reset_service import (
+    PasswordResetService,
+    TOKEN_PURPOSE_AUTH_CHANGE,
+    _hash_purpose_token,
+)
 
 
 @pytest.fixture
@@ -258,7 +262,7 @@ async def test_path_b_change_token_single_use(mock_user, mock_session):
     mock_redis = AsyncMock()
 
     raw_token = "single-use-change-token-xyz-12345"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_AUTH_CHANGE, raw_token)
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
 
@@ -312,13 +316,16 @@ async def test_session_policy_b_preserves_family_id_and_7day_lifetime(mock_user,
     service.redis = mock_redis
 
     original_family_id = str(uuid.uuid4())
-    access_token, refresh_token = await service.change_password(
-        user_id=mock_user.id,
-        current_password="CurrentPassword123!",
-        new_password="RotatedPassword123!",
-        caller_family_id=original_family_id,
-        caller_context={"user_agent": "MyLaptop/1.0", "ip_address": "10.0.0.5"},
-    )
+    mock_provider = AsyncMock()
+    mock_provider.send_password_changed_notification_email = AsyncMock(return_value=True)
+    with patch("backend.services.auth.password_reset_service.get_email_provider", return_value=mock_provider):
+        access_token, refresh_token = await service.change_password(
+            user_id=mock_user.id,
+            current_password="CurrentPassword123!",
+            new_password="RotatedPassword123!",
+            caller_family_id=original_family_id,
+            caller_context={"user_agent": "MyLaptop/1.0", "ip_address": "10.0.0.5"},
+        )
 
     # Inspect added UserSession
     added_sessions = [

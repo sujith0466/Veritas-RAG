@@ -1,5 +1,6 @@
 """Unit tests for WP-3B Generation Route & Service Policy Enforcement & HTTP 403 Blocking."""
 
+from types import SimpleNamespace
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -36,7 +37,13 @@ DEFAULT_TEST_USER = UserContext(
 )
 
 async def override_get_db():
-    yield AsyncMock()
+    session = AsyncMock()
+    scalar_res = MagicMock()
+    scalar_res.scalar_one_or_none.return_value = SimpleNamespace(
+        role="platform_admin", is_active=True, is_deleted=False
+    )
+    session.execute.return_value = scalar_res
+    yield session
 
 sample_app.dependency_overrides[get_db] = override_get_db
 sample_app.dependency_overrides[get_current_user] = lambda: DEFAULT_TEST_USER
@@ -113,7 +120,7 @@ async def test_generation_stream_unauthorized_workspace_rejected_with_403():
     unauthorized_user = UserContext(
         id=uuid.uuid4(),
         email="unauth@veritas.ai",
-        role=Role.VIEWER,
+        role=Role.MEMBER,
         workspace_id=uuid.uuid4(),
     )
     sample_app.dependency_overrides[get_current_user] = lambda: unauthorized_user

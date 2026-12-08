@@ -177,13 +177,34 @@ async def test_password_recovery_legacy_aliases():
                 assert verify_res.status_code == 200, verify_res.text
                 assert "reset_token" in verify_res.json()["data"]
 
+                # Single-use enforcement: reusing the already-verified OTP on /password/otp/reset must fail (401)
+                reused_res = await client.post(
+                    "/api/v1/auth/password/otp/reset",
+                    json={
+                        "email": user["email"],
+                        "otp": raw_otp,
+                        "new_password": "ShouldNotWork123!",
+                    }
+                )
+                assert reused_res.status_code == 401, reused_res.text
+
+                # Clear cooldown in test Redis and request a fresh unused OTP to test Alias 3: /password/otp/reset
+                if redis:
+                    await redis.flushdb()
+                req_res_2 = await client.post(
+                    "/api/v1/auth/password/otp/request",
+                    json={"email": user["email"]}
+                )
+                assert req_res_2.status_code == 200, req_res_2.text
+                _, fresh_otp = mock_provider.send_otp_email.call_args[0]
+
                 # Alias 3: /password/otp/reset
                 new_password = "AliasPassword123!"
                 reset_res = await client.post(
                     "/api/v1/auth/password/otp/reset",
                     json={
                         "email": user["email"],
-                        "otp": raw_otp,
+                        "otp": fresh_otp,
                         "new_password": new_password,
                     }
                 )

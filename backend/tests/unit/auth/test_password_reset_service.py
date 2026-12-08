@@ -18,7 +18,12 @@ from backend.models.entities.user import User
 from backend.models.entities.user_session import UserSession
 from backend.models.entities.workspace import Workspace
 from backend.models.entities.workspace_member import MemberStatus, WorkspaceMember, WorkspaceRole
-from backend.services.auth.password_reset_service import PasswordResetService, _mask_email
+from backend.services.auth.password_reset_service import (
+    PasswordResetService,
+    TOKEN_PURPOSE_OTP_RESET,
+    _hash_purpose_token,
+    _mask_email,
+)
 
 
 async def create_test_user_fixture():
@@ -194,7 +199,7 @@ async def test_verify_otp_valid_returns_reset_token():
             user_stmt = select(User).where(User.id == user["id"])
             user_res = await session.execute(user_stmt)
             u = user_res.scalar_one()
-            assert u.password_reset_token_hash == hashlib.sha256(reset_token.encode()).hexdigest()
+            assert u.password_reset_token_hash == _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, reset_token)
             assert u.password_reset_token_expires_at is not None
 
             # Check audit log

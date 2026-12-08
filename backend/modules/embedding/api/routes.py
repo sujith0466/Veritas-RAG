@@ -14,7 +14,7 @@ from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import require_role
 from backend.core.dependencies.database import get_db
-from backend.core.dependencies.workspace import get_workspace_member_or_raise
+from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
 from backend.modules.embedding.api.dependencies import get_embedding_service, resolve_tenant
 from backend.modules.embedding.providers.factory import EmbeddingProviderFactory
@@ -34,14 +34,7 @@ router = APIRouter(prefix="/embeddings", tags=["Embedding Pipeline"])
 
 
 async def _verify_emb_workspace(tenant_id: str, user: UserContext, session: AsyncSession) -> None:
-    role_val = Role.from_str(user.role) if isinstance(user.role, str) else user.role
-    if role_val == Role.PLATFORM_ADMIN:
-        return
-    try:
-        ws_uuid = uuid.UUID(str(tenant_id))
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid workspace context")
-    await get_workspace_member_or_raise(ws_uuid, user, session)
+    await authorize_tenant_workspace_access(tenant_id, user, session)
 
 
 def _build_metadata(request: Request) -> ResponseMetadata:

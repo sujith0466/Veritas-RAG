@@ -6,6 +6,7 @@ import datetime
 from email.message import EmailMessage
 import os
 import tempfile
+from urllib.parse import quote, urlsplit
 
 from pydantic import EmailStr
 import structlog
@@ -129,11 +130,41 @@ class SMTPEmailProvider(EmailProvider):
         body = f"Please verify your account by using this token:\n\n{raw_token}\n\nThank you."
         return await self._send_email(to_email, subject, body)
 
+    @staticmethod
+    def _build_frontend_link(path: str, raw_token: str) -> str:
+        """Validate FRONTEND_URL and build a safe frontend recovery/invitation URL."""
+        frontend_url = get_settings().frontend_url
+        parsed = urlsplit((frontend_url or "").strip())
+        if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+            logger.error("Invalid or missing FRONTEND_URL in settings", frontend_url=frontend_url)
+            raise EmailConfigurationError(
+                "FRONTEND_URL is not configured or invalid. Cannot generate action link."
+            )
+        base_url = frontend_url.strip().rstrip("/")
+        normalized_path = path if path.startswith("/") else f"/{path}"
+        return f"{base_url}{normalized_path}?token={quote(raw_token, safe='')}"
+
     async def send_password_reset_email(self, to_email: EmailStr, raw_token: str) -> bool:
-        """Sends password reset email via SMTP."""
-        subject = "Password Reset Request"
-        body = f"You requested a password reset. Use this token:\n\n{raw_token}\n\nIf you did not request this, ignore this email."
-        return await self._send_email(to_email, subject, body)
+        """Sends password reset email via SMTP with validated expiring recovery link."""
+        reset_link = self._build_frontend_link("/auth/reset-password", raw_token)
+        subject = "Reset Your Veritas-RAG Password"
+        text_body = (
+            "Hello,\n\n"
+            "We received a request to reset your Veritas-RAG password.\n"
+            f"Use this link to set a new password (expires in 10 minutes):\n\n{reset_link}\n\n"
+            "If you did not request a password reset, please ignore this email.\n\n"
+            "The Veritas-RAG Security Team"
+        )
+        html_body = (
+            "<div style=\"font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px;\">"
+            "<h2 style=\"color: #0f172a; margin-top: 0;\">Veritas-RAG Password Reset</h2>"
+            "<p style=\"color: #475569; font-size: 14px;\">We received a request to reset your Veritas-RAG account password. Click the button below to choose a new password:</p>"
+            f"<div style=\"text-align: center; margin: 24px 0;\"><a href=\"{reset_link}\" style=\"display: inline-block; padding: 12px 24px; background: #0284c7; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600;\">Reset Password</a></div>"
+            "<p style=\"color: #64748b; font-size: 13px;\">This link is valid for <strong>10 minutes</strong> and can only be used once.</p>"
+            "<p style=\"color: #94a3b8; font-size: 12px; margin-top: 24px; border-top: 1px solid #f1f5f9; padding-top: 12px;\">If you did not request a password reset, please ignore this email. Your password will remain unchanged.</p>"
+            "</div>"
+        )
+        return await self._send_email(to_email, subject, text_body, html_body=html_body)
 
     async def send_otp_email(self, to_email: EmailStr, raw_otp: str) -> bool:
         """Sends a 6-digit password recovery verification code via SMTP."""
@@ -260,10 +291,7 @@ class SMTPEmailProvider(EmailProvider):
         expires_at: str | None = None,
     ) -> bool:
         """Sends workspace invitation email via SMTP with validated absolute acceptance link."""
-        frontend_url = get_settings().frontend_url
-        if not frontend_url or not frontend_url.startswith(("http://", "https://")):
-            logger.error("Invalid or missing FRONTEND_URL in settings", frontend_url=frontend_url)
-            raise EmailConfigurationError("FRONTEND_URL is not configured or invalid. Cannot generate invitation link.")
+        acceptance_link = self._build_frontend_link("/invitations/accept", raw_token)
 
         subject = f"You have been invited to join {workspace_name}"
         inviter_text = f"{inviter_name} has" if inviter_name else "You have been"
@@ -272,8 +300,6 @@ class SMTPEmailProvider(EmailProvider):
         if custom_message:
             body += f"Message: {custom_message}\n\n"
 
-        base_url = frontend_url.rstrip("/")
-        acceptance_link = f"{base_url}/invitations/accept?token={raw_token}"
         body += f"To accept, use this link: {acceptance_link}\n\n"
 
         if expires_at:
@@ -423,10 +449,14 @@ def get_email_provider() -> EmailProvider:
     if settings.app.environment == "production":
         return SMTPEmailProvider()
 
-    # In testing/development, if SMTP is not configured, fall back to mock.
-    if settings.app.is_testing or settings.app.environment == "development":
-        if not settings.smtp.is_configured:
-            logger.warning("SMTP not configured in non-production environment. Using MockEmailProvider.")
-            return MockEmailProvider()
+    # In automated tests, if SMTP is not configured, fall back to MockEmailProvider.
+    if settings.app.is_testing and not settings.smtp.is_configured:
+        logger.warning("SMTP not configured in testing environment. Using MockEmailProvider.")
+        return MockEmailProvider()
+
+    # In local development without SMTP, use ConsoleEmailProvider (logs metadata only, never raw tokens).
+    if settings.app.environment == "development" and not settings.smtp.is_configured:
+        logger.warning("SMTP not configured in development environment. Using ConsoleEmailProvider.")
+        return ConsoleEmailProvider()
 
     return SMTPEmailProvider()

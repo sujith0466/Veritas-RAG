@@ -32,6 +32,15 @@ from backend.services.email.provider import get_email_provider
 
 logger = structlog.get_logger(__name__)
 
+TOKEN_PURPOSE_RESET_LINK = "reset_link"
+TOKEN_PURPOSE_OTP_RESET = "otp_reset"
+TOKEN_PURPOSE_AUTH_CHANGE = "auth_change"
+
+
+def _hash_purpose_token(purpose: str, raw_token: str) -> str:
+    """Compute a domain-separated SHA-256 hash binding a token to its exact flow purpose."""
+    return hashlib.sha256(f"{purpose}:{raw_token}".encode("utf-8")).hexdigest()
+
 
 def _mask_email(email: str) -> str:
     """Mask email for privacy-preserving audit logs and error messages (e.g. u***@veritas.rag)."""
@@ -269,35 +278,147 @@ class PasswordResetService:
         logger.info("Authoritative password change executed successfully", user_id=str(user.id))
         return (new_access_token or "", new_raw_refresh or "")
 
+    _LUA_COOLDOWN_VELOCITY = """
+    local cooldown_key = KEYS[1]
+    local velocity_key = KEYS[2]
+    local cooldown_ttl = tonumber(ARGV[1])
+    local max_requests = tonumber(ARGV[2])
+    local window_ttl = tonumber(ARGV[3])
+
+    if redis.call('EXISTS', cooldown_key) == 1 then
+        return {0, 1}
+    end
+
+    local req_count = tonumber(redis.call('GET', velocity_key) or '0')
+    if req_count >= max_requests then
+        return {0, 2}
+    end
+
+    redis.call('SET', cooldown_key, '1', 'EX', cooldown_ttl)
+    local new_count = redis.call('INCR', velocity_key)
+    if new_count == 1 then
+        redis.call('EXPIRE', velocity_key, window_ttl)
+    end
+    return {1, new_count}
+    """
+
+    async def _enforce_redis_cooldown_and_velocity(
+        self,
+        *,
+        cooldown_key: str,
+        velocity_key: str,
+        cooldown_detail: str,
+        velocity_detail: str,
+        log_context: dict[str, str],
+        redis_error_log: str,
+        cooldown_seconds: int = 60,
+        max_requests: int = 3,
+        window_seconds: int = 900,
+    ) -> None:
+        """Atomically enforce per-entity cooldown and sliding velocity window in Redis."""
+        if not self.redis:
+            return
+        from redis.exceptions import RedisError
+
+        try:
+            result = await self.redis.eval(
+                self._LUA_COOLDOWN_VELOCITY,
+                2,
+                cooldown_key,
+                velocity_key,
+                str(cooldown_seconds),
+                str(max_requests),
+                str(window_seconds),
+            )
+            allowed = bool(result[0])
+            reason_code = int(result[1])
+            if not allowed:
+                if reason_code == 1:
+                    logger.warning("Rate limit cooldown active", **log_context)
+                    raise HTTPException(status_code=429, detail=cooldown_detail)
+                logger.warning("Rate limit velocity exceeded", **log_context)
+                raise HTTPException(status_code=429, detail=velocity_detail)
+        except HTTPException:
+            raise
+        except RedisError as exc:
+            logger.error(redis_error_log, error=str(exc))
+            raise HTTPException(
+                status_code=503,
+                detail="Verification service temporarily unavailable. Please try again shortly.",
+            ) from exc
+
+    async def _enforce_email_rate_limits(self, email_hash: str, *, key_prefix: str = "auth:recovery") -> None:
+        """Enforce atomic per-email Redis cooldown (60s) and velocity (3/900s) before DB lookup."""
+        await self._enforce_redis_cooldown_and_velocity(
+            cooldown_key=f"{key_prefix}:cooldown:{email_hash}",
+            velocity_key=f"{key_prefix}:requests:{email_hash}",
+            cooldown_detail="Please wait before requesting another verification code.",
+            velocity_detail="Too many recovery requests. Please try again later.",
+            log_context={"email_hash": email_hash, "key_prefix": key_prefix},
+            redis_error_log="Redis unavailable during recovery rate limiting",
+        )
+
     async def generate_and_send_reset_token(self, email: str) -> None:
-        """Generates a secure token and dispatches the reset email."""
+        """Generates a secure link-reset token and dispatches the reset email without enumeration oracles."""
         email_normalized = email.lower().strip()
         from backend.database.rls import apply_rls_context
         await apply_rls_context(self.session, bypass=True)
+        email_hash = hashlib.sha256(email_normalized.encode("utf-8")).hexdigest()
+
+        await self._enforce_email_rate_limits(email_hash, key_prefix="auth:forgot_pwd")
+
         user = await self.user_repo.get_by_email(email_normalized)
 
         # Always log that a request was made
         logger.info("Password reset requested", email_provided=True)
 
         if not user or not user.is_active or user.is_deleted:
-            # We don't log the email if they don't exist to prevent leak, just a generic log
-            logger.info("Invalid reset attempt", reason="user_not_found_or_inactive")
+            # Equivalent dummy processing to prevent timing side channels
+            _ = secrets.token_urlsafe(64)
+            _ = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, secrets.token_urlsafe(32))
+            await self.session.execute(select(1))
+            await asyncio.sleep(0.02)
+            logger.info("Invalid reset attempt", reason="user_not_found_or_inactive", email_hash=email_hash)
             return
 
-        # Generate secure raw token
+        # Generate secure raw token bound to reset_link purpose
         raw_token = secrets.token_urlsafe(64)
-        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-        from backend.database.rls import apply_rls_context
+        token_hash = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, raw_token)
         await apply_rls_context(self.session, bypass=True)
 
         user.password_reset_token_hash = token_hash
-        user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
+        user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=10)
 
+        tenant_uuid = None
+        if user.tenant_id:
+            try:
+                tenant_uuid = uuid.UUID(str(user.tenant_id))
+            except (ValueError, TypeError):
+                tenant_uuid = None
+
+        self.session.add(
+            AuditLog(
+                tenant_id=tenant_uuid,
+                action="password_reset.requested",
+                user_id=user.id,
+                resource_type="user",
+                resource_id=str(user.id),
+                details={"masked_email": _mask_email(email_normalized), "channel": "EMAIL_LINK"},
+                status="success",
+            )
+        )
         await self.session.commit()
 
-        # Send the email
-        email_provider = get_email_provider()
-        await email_provider.send_password_reset_email(email_normalized, raw_token)
+        # Send the email (suppress dispatch errors to avoid HTTP 500 account enumeration oracle)
+        try:
+            email_provider = get_email_provider()
+            await email_provider.send_password_reset_email(email_normalized, raw_token)
+        except Exception as exc:
+            logger.error(
+                "Failed to dispatch password reset link email",
+                user_id=str(user.id),
+                error=str(exc),
+            )
 
     async def reset_password(
         self,
@@ -305,8 +426,8 @@ class PasswordResetService:
         new_password: str,
         caller_context: dict | None = None,
     ) -> None:
-        """Validates token and updates the user's password."""
-        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        """Validates purpose-bound link reset token and updates the user's password."""
+        token_hash = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, raw_token)
         from backend.database.rls import apply_rls_context
         await apply_rls_context(self.session, bypass=True)
 
@@ -335,8 +456,21 @@ class PasswordResetService:
             logger.warning("Invalid reset attempt", reason="token_missing_expiry")
             raise AuthenticationException("Invalid or expired reset token")
 
-        if datetime.datetime.now(datetime.UTC) > user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC):
-            logger.warning("Invalid reset attempt", reason="token_expired")
+        if datetime.datetime.now(datetime.UTC) >= user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC):
+            user.password_reset_token_hash = None
+            user.password_reset_token_expires_at = None
+            self.session.add(
+                AuditLog(
+                    user_id=user.id,
+                    action="password_reset.verification_failed",
+                    resource_type="user",
+                    resource_id=str(user.id),
+                    details={"reason": "token_expired", "channel": "EMAIL_LINK"},
+                    status="failure",
+                )
+            )
+            await self.session.commit()
+            logger.warning("Invalid reset attempt", reason="token_expired", user_id=str(user.id))
             raise AuthenticationException("Invalid or expired reset token")
 
         # Clear token fields
@@ -368,37 +502,7 @@ class PasswordResetService:
         email_hash = hashlib.sha256(email_normalized.encode("utf-8")).hexdigest()
 
         # Enforce rate limits on email_hash (Oracle Elimination)
-        if self.redis:
-            from redis.exceptions import RedisError
-
-            try:
-                cooldown_key = f"auth:recovery:cooldown:{email_hash}"
-                if await self.redis.get(cooldown_key):
-                    logger.warning("Recovery code requested too frequently", email_hash=email_hash)
-                    raise HTTPException(
-                        status_code=429,
-                        detail="Please wait before requesting another verification code.",
-                    )
-
-                velocity_key = f"auth:recovery:requests:{email_hash}"
-                req_count = await self.redis.get(velocity_key)
-                if req_count and int(req_count) >= 3:
-                    logger.warning("Recovery code velocity limit exceeded", email_hash=email_hash)
-                    raise HTTPException(
-                        status_code=429,
-                        detail="Too many recovery requests. Please try again later.",
-                    )
-
-                await self.redis.set(cooldown_key, "1", ex=60)
-                await self.redis.incr(velocity_key)
-                if not req_count:
-                    await self.redis.expire(velocity_key, 900)
-            except RedisError as exc:
-                logger.error("Redis unavailable during recovery code rate limiting", error=str(exc))
-                raise HTTPException(
-                    status_code=503,
-                    detail="Verification service temporarily unavailable. Please try again shortly.",
-                ) from exc
+        await self._enforce_email_rate_limits(email_hash, key_prefix="auth:recovery")
 
         user = await self.user_repo.get_by_email(email_normalized)
 
@@ -561,9 +665,9 @@ class PasswordResetService:
         otp_entry.verified_at = now
         otp_entry.is_used = True
 
-        # Generate ephemeral 256-bit CSPRNG reset token
+        # Generate ephemeral 256-bit CSPRNG reset token bound to otp_reset purpose
         raw_reset_token = secrets.token_urlsafe(32)
-        reset_token_hash = hashlib.sha256(raw_reset_token.encode("utf-8")).hexdigest()
+        reset_token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, raw_reset_token)
 
         user.password_reset_token_hash = reset_token_hash
         user.password_reset_token_expires_at = now + datetime.timedelta(minutes=15)
@@ -608,13 +712,13 @@ class PasswordResetService:
                 raise AuthenticationException("Invalid, expired, or previously consumed reset credential")
 
             now = datetime.datetime.now(datetime.UTC)
-            if now > user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC):
+            if now >= user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC):
                 user.password_reset_token_hash = None
                 user.password_reset_token_expires_at = None
                 await self.session.commit()
                 raise AuthenticationException("Invalid, expired, or previously consumed reset credential")
 
-            incoming_token_hash = hashlib.sha256(reset_token.encode("utf-8")).hexdigest()
+            incoming_token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, reset_token)
             if not secrets.compare_digest(incoming_token_hash, user.password_reset_token_hash):
                 raise AuthenticationException("Invalid, expired, or previously consumed reset credential")
 
@@ -713,38 +817,15 @@ class PasswordResetService:
         if not user or not user.is_active or user.is_deleted:
             raise AuthenticationException("User account is inactive or not found")
 
-        # Rate limiting in Redis
-        if self.redis:
-            from redis.exceptions import RedisError
-
-            try:
-                cooldown_key = f"auth:change_pwd:cooldown:{user.id}"
-                if await self.redis.get(cooldown_key):
-                    logger.warning("Security code requested too frequently", user_id=str(user.id))
-                    raise HTTPException(
-                        status_code=429,
-                        detail="Please wait before requesting another security code.",
-                    )
-
-                velocity_key = f"auth:change_pwd:requests:{user.id}"
-                req_count = await self.redis.get(velocity_key)
-                if req_count and int(req_count) >= 3:
-                    logger.warning("Security code velocity limit exceeded", user_id=str(user.id))
-                    raise HTTPException(
-                        status_code=429,
-                        detail="Too many security code requests. Please try again later.",
-                    )
-
-                await self.redis.set(cooldown_key, "1", ex=60)
-                await self.redis.incr(velocity_key)
-                if not req_count:
-                    await self.redis.expire(velocity_key, 900)
-            except RedisError as exc:
-                logger.error("Redis unavailable during security code rate limiting", error=str(exc))
-                raise HTTPException(
-                    status_code=503,
-                    detail="Verification service temporarily unavailable. Please try again shortly.",
-                ) from exc
+        # Atomic rate limiting in Redis
+        await self._enforce_redis_cooldown_and_velocity(
+            cooldown_key=f"auth:change_pwd:cooldown:{user.id}",
+            velocity_key=f"auth:change_pwd:requests:{user.id}",
+            cooldown_detail="Please wait before requesting another security code.",
+            velocity_detail="Too many security code requests. Please try again later.",
+            log_context={"user_id": str(user.id)},
+            redis_error_log="Redis unavailable during security code rate limiting",
+        )
 
         # Invalidate existing active OTPs for this user with channel AUTH_CHANGE_PASSWORD
         stmt_invalidate = (
@@ -886,7 +967,7 @@ class PasswordResetService:
         otp_entry.is_used = True
 
         raw_change_token = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(raw_change_token.encode("utf-8")).hexdigest()
+        token_hash = _hash_purpose_token(TOKEN_PURPOSE_AUTH_CHANGE, raw_change_token)
 
         # Store in Redis with 15-minute TTL
         if self.redis:
@@ -925,7 +1006,7 @@ class PasswordResetService:
             if not user or not user.is_active or user.is_deleted:
                 raise AuthenticationException("Invalid, expired, or previously consumed credential")
 
-            token_hash = hashlib.sha256(change_token.encode("utf-8")).hexdigest()
+            token_hash = _hash_purpose_token(TOKEN_PURPOSE_AUTH_CHANGE, change_token)
 
             # Authoritative single-use validation under PostgreSQL row lock
             now = datetime.datetime.now(datetime.UTC)
@@ -933,7 +1014,7 @@ class PasswordResetService:
                 not user.password_reset_token_hash
                 or not secrets.compare_digest(token_hash, user.password_reset_token_hash)
                 or not user.password_reset_token_expires_at
-                or now > user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC)
+                or now >= user.password_reset_token_expires_at.replace(tzinfo=datetime.UTC)
             ):
                 raise AuthenticationException("Invalid, expired, or previously consumed credential")
 

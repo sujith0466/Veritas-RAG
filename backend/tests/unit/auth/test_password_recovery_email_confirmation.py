@@ -22,7 +22,12 @@ from sqlalchemy import select
 from backend.core.security.password import get_password_hash, verify_password
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
-from backend.services.auth.password_reset_service import PasswordResetService
+from backend.services.auth.password_reset_service import (
+    PasswordResetService,
+    TOKEN_PURPOSE_OTP_RESET,
+    TOKEN_PURPOSE_RESET_LINK,
+    _hash_purpose_token,
+)
 
 
 @pytest.fixture
@@ -59,7 +64,7 @@ def mock_session():
 async def test_forgot_password_reset_dispatches_confirmation_email(mock_user, mock_session):
     """1, 2, 3, 4. Successful Forgot Password completion dispatches email post-commit with correct recipient."""
     raw_token = "valid-256-bit-reset-token-sample-12345"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, raw_token)
 
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
@@ -111,7 +116,7 @@ async def test_forgot_password_reset_dispatches_confirmation_email(mock_user, mo
 async def test_forgot_password_confirmation_email_contains_zero_secrets(mock_user, mock_session):
     """6 - 11. Email invocation must not receive password, OTP, tokens, JWTs, or secrets."""
     raw_token = "secret-reset-token-xyz-98765"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, raw_token)
 
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
@@ -150,7 +155,7 @@ async def test_forgot_password_confirmation_email_contains_zero_secrets(mock_use
 async def test_forgot_password_html_escaping_ip_and_user_agent(mock_user, mock_session):
     """5. IP address and user-agent are HTML-escaped before dispatch to eliminate injection."""
     raw_token = "valid-token-for-escape-test"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, raw_token)
 
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
@@ -190,7 +195,7 @@ async def test_forgot_password_html_escaping_ip_and_user_agent(mock_user, mock_s
 async def test_forgot_password_email_failure_does_not_rollback(mock_user, mock_session):
     """12. Email delivery failure does NOT raise exception or roll back PostgreSQL transaction."""
     raw_token = "valid-token-for-failure-test"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_OTP_RESET, raw_token)
 
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
@@ -225,7 +230,7 @@ async def test_forgot_password_email_failure_does_not_rollback(mock_user, mock_s
 async def test_token_based_reset_password_dispatches_email(mock_user, mock_session):
     """Direct token-based reset_password endpoint also dispatches confirmation email."""
     raw_token = "direct-token-flow-reset-12345"
-    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    token_hash = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, raw_token)
 
     mock_user.password_reset_token_hash = token_hash
     mock_user.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)

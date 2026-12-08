@@ -58,7 +58,7 @@ export const authService = {
   },
 
   async forgotPassword(email: string) {
-    await post('/auth/password-reset/request', { email })
+    await post('/auth/forgot-password', { email })
   },
 
   async resetPassword(token: string, newPassword: string) {

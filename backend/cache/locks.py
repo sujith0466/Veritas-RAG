@@ -8,8 +8,12 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import uuid
 
+import structlog
+
 from backend.cache.client import get_redis_client
 from backend.core.exceptions.infrastructure import InfrastructureException
+
+logger = structlog.get_logger(__name__)
 
 
 class LockAcquisitionError(InfrastructureException):

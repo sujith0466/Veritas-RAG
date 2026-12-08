@@ -6,6 +6,7 @@ import uuid
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.utils.sql import escape_like
 from backend.models.entities.folder import Folder
 from backend.repositories.base import BaseRepository
 
@@ -130,9 +131,10 @@ class FolderRepository(BaseRepository[Folder]):
 
     async def search_folders(self, workspace_id: uuid.UUID, query: str, skip: int = 0, limit: int = 50, parent_id: uuid.UUID | None = None) -> Sequence[Folder]:
         """Search folders by name prefix."""
+        escaped_query = escape_like(query)
         conditions = [
             self.model_class.workspace_id == workspace_id,
-            self.model_class.name.ilike(f"{query}%"),
+            self.model_class.name.ilike(f"{escaped_query}%", escape="\\"),
             self.model_class.is_deleted.is_(False)
         ]
         if parent_id is not None:

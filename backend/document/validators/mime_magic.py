@@ -160,8 +160,15 @@ def validate_extension_and_mime(
             )
         return ext, "application/json"
 
-    # For .txt, .md, .csv verify basic decodability without binary garbage
-    if ext in {".txt", ".md", ".csv"}:
+    # For text and markup formats (.txt, .md, .csv, .html, .xml, .yaml, .yml),
+    # reject null bytes and verify basic UTF-8 / latin-1 decodability.
+    if ext in {".txt", ".md", ".csv", ".html", ".xml", ".yaml", ".yml"}:
+        if b"\x00" in header:
+            raise DocumentDomainException(
+                code=DocumentErrorCode.VAL_003,
+                message="Text or markup document contains prohibited null bytes.",
+                detail={"filename": filename, "extension": ext},
+            )
         try:
             # Check first 2KB for valid UTF-8/ASCII printable characters
             header.decode("utf-8")

@@ -45,15 +45,28 @@ class DOCXExtractor(BaseExtractor):
             metadata: dict[str, Any] = {}
 
             def _extract_docx_sync() -> list[str]:
-                # ZIP-bomb guard: cap total uncompressed size at 100 MB
+                # ZIP-bomb guard: cap both declared and actual decompressed size at 100 MB
+                max_uncompressed = 100 * 1024 * 1024
                 with zipfile.ZipFile(io.BytesIO(docx_bytes)) as z_check:
                     total_uncompressed = sum(info.file_size for info in z_check.infolist())
-                    if total_uncompressed > 100 * 1024 * 1024:
+                    if total_uncompressed > max_uncompressed:
                         raise DocumentDomainException(
                             code=DocumentErrorCode.EXTRACT_001,
                             message="DOCX archive exceeds maximum uncompressed size limit (100 MB).",
                             detail={"filename": filename, "uncompressed_bytes": total_uncompressed},
                         )
+                    actual_uncompressed = 0
+                    for info in z_check.infolist():
+                        remaining = max_uncompressed - actual_uncompressed
+                        with z_check.open(info, "r") as member_stream:
+                            chunk = member_stream.read(remaining + 1)
+                        actual_uncompressed += len(chunk)
+                        if actual_uncompressed > max_uncompressed:
+                            raise DocumentDomainException(
+                                code=DocumentErrorCode.EXTRACT_001,
+                                message="DOCX archive exceeds maximum decompressed size limit (100 MB).",
+                                detail={"filename": filename, "uncompressed_bytes": actual_uncompressed},
+                            )
 
                 paragraphs_out: list[str] = []
                 # Attempt python-docx first, otherwise native ZIP/XML extraction

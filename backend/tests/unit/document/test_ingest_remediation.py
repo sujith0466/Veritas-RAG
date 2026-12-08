@@ -142,8 +142,33 @@ class TestWPIngestRemediation:
         # Generate a minimal valid PDF byte sequence
         pdf_bytes = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 100 100]>>endobj\nxref\n0 4\n0000000000 65535 f\n0000000009 00000 n\n0000000052 00000 n\n0000000101 00000 n\ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n162\n%%EOF\n"
 
-        # Mock pytesseract.image_to_string
-        with patch("pytesseract.image_to_string", return_value="Rasterized PDF Page Content"):
+        # Mock optional OCR binaries (pytesseract, and pypdfium2 if not installed)
+        import importlib.util
+        import sys
+        from types import SimpleNamespace
+
+        fake_pytesseract = SimpleNamespace(image_to_string=lambda *a, **kw: "Rasterized PDF Page Content")
+        patched_modules: dict = {"pytesseract": fake_pytesseract}
+        if importlib.util.find_spec("pypdfium2") is None:
+            fake_bitmap = SimpleNamespace(to_pil=lambda: SimpleNamespace(close=lambda: None))
+            fake_page = SimpleNamespace(render=lambda **kw: fake_bitmap, close=lambda: None)
+
+            class _FakePdfDoc:
+                def __init__(self, _buf):
+                    self._pages = [fake_page]
+
+                def __len__(self):
+                    return len(self._pages)
+
+                def __iter__(self):
+                    return iter(self._pages)
+
+                def close(self):
+                    pass
+
+            patched_modules["pypdfium2"] = SimpleNamespace(PdfDocument=_FakePdfDoc)
+
+        with patch.dict(sys.modules, patched_modules):
             result = await engine.process(io.BytesIO(pdf_bytes), "scanned.pdf", timeout_seconds=5)
             assert "Rasterized PDF Page Content" in result.text
             assert result.page_count >= 1
@@ -246,7 +271,23 @@ class TestWPIngestRemediation:
 
         mock_session = AsyncMock()
 
-        res_doc, res_version, res_job = await service.rollback_to_version(doc_id, ver1_id, tenant_id, session=mock_session)
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def fake_lock(*args, **kwargs):
+            yield "test-lock-token"
+
+        with (
+            patch("backend.document.services.document_service.acquire_lock", side_effect=fake_lock),
+            patch(
+                "backend.document.services.job_dispatcher.JobDispatcher.dispatch_job",
+                new_callable=AsyncMock,
+                return_value=DispatchResult(success=True, task_id="t1"),
+            ),
+        ):
+            res_doc, res_version, res_job = await service.rollback_to_version(
+                doc_id, ver1_id, tenant_id, session=mock_session
+            )
 
         # DATA-002 assertion: is_active_vector must be False on the created rollback version
         assert res_version.is_active_vector is False

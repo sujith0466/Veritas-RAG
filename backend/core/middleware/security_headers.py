@@ -66,13 +66,14 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             response.headers["Expires"] = "0"
         else:
             # General / Frontend CSP
+            connect_src = "'self' wss:" if self._is_production else "'self' ws: wss: http: https:"
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; "
                 "script-src 'self'; "
                 "style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data: https:; "
                 "font-src 'self' data:; "
-                "connect-src 'self' ws: wss: http: https:; "
+                f"connect-src {connect_src}; "
                 "frame-ancestors 'none'; object-src 'none'; base-uri 'self';"
             )
 

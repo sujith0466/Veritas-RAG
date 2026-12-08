@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from backend.core.utils.sql import escape_like
 from backend.models.entities.user import User
 from backend.models.entities.workspace import Workspace, WorkspaceStatus
 from backend.models.entities.workspace_member import MemberStatus, WorkspaceMember, WorkspaceRole
@@ -195,11 +196,11 @@ class WorkspaceMemberRepository(BaseRepository[WorkspaceMember]):
         # Search against User email, username, and display_name
         search_filter = None
         if search and search.strip():
-            s = f"%{search.strip().lower()}%"
+            s = f"%{escape_like(search.strip().lower())}%"
             search_filter = or_(
-                func.lower(User.email).like(s),
-                func.lower(User.username).like(s),
-                func.coalesce(func.lower(User.display_name), "").like(s),
+                func.lower(User.email).like(s, escape="\\"),
+                func.lower(User.username).like(s, escape="\\"),
+                func.coalesce(func.lower(User.display_name), "").like(s, escape="\\"),
             )
 
         # Count total

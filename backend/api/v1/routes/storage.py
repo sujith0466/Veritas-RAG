@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import get_optional_user
 from backend.core.dependencies.database import get_db
-from backend.core.dependencies.workspace import get_workspace_member_or_raise
+from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
 
 router = APIRouter(prefix="/storage", tags=["storage"])
@@ -36,10 +36,11 @@ async def get_file(
         if not user:
             raise HTTPException(status_code=401, detail="Authentication required for this bucket")
 
-        user_role_str = str(getattr(user, "role", "")).upper()
-        if user_role_str.startswith("ROLE."):
-            user_role_str = user_role_str.split(".", 1)[1]
-        if user_role_str in (Role.PLATFORM_SUPPORT.value, Role.PLATFORM_AUDITOR.value):
+        try:
+            user_role = Role.from_str(user.role) if isinstance(user.role, str) else user.role
+        except ValueError:
+            raise HTTPException(status_code=403, detail="Forbidden: Unrecognized role.")
+        if user_role in (Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR):
             raise HTTPException(status_code=403, detail="Platform diagnostic roles are excluded from customer storage access")
 
         # Tenant isolation across all protected buckets
@@ -47,12 +48,7 @@ async def get_file(
         if not parts or parts[0] != user.tenant_id:
             raise HTTPException(status_code=403, detail="Cross-tenant access forbidden")
 
-        if user_role_str != Role.PLATFORM_ADMIN.value:
-            try:
-                ws_uuid = uuid.UUID(str(user.tenant_id))
-            except (ValueError, TypeError):
-                raise HTTPException(status_code=403, detail="Invalid workspace context")
-            await get_workspace_member_or_raise(ws_uuid, user, session)
+        await authorize_tenant_workspace_access(str(user.tenant_id), user, session)
 
     file_path = STORAGE_DIR / bucket / filename
 

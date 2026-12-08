@@ -30,24 +30,24 @@ class ChatSessionDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class ChatSessionCreateDTO(BaseModel):
-    title: str | None = Field(default="New Chat")
+    title: str | None = Field(default="New Chat", max_length=255)
 
 class ChatSessionUpdateDTO(BaseModel):
-    title: str | None = None
+    title: str | None = Field(default=None, max_length=255)
     pinned: bool | None = None
     archived: bool | None = None
 
 class ChatMessageCreateDTO(BaseModel):
-    role: str
-    message: str
+    role: Literal["user", "assistant", "system"]
+    message: str = Field(..., min_length=1, max_length=32000)
     citations: list[dict[str, Any]] | None = None
     reliability_score: float | None = None
     metadata_json: dict[str, Any] | None = None
 
 class ChatRequestDTO(BaseModel):
-    query: str = Field(..., description="The user's chat message")
+    query: str = Field(..., min_length=1, max_length=4000, description="The user's chat message")
     stream: bool = Field(default=True, description="Whether to stream the response")
-    max_answer_tokens: int = Field(default=1024)
+    max_answer_tokens: int = Field(default=1024, ge=1, le=8192)
     workspace_id: uuid.UUID | None = Field(default=None, description="Optional workspace identifier")
     idempotency_key: str | None = Field(default=None, max_length=128, description="Optional client idempotency key")
 

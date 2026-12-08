@@ -85,6 +85,42 @@ async def require_workspace_admin_or_owner(
     return member
 
 
+async def authorize_tenant_workspace_access(
+    tenant_id: str,
+    current_user: UserContext,
+    session: AsyncSession,
+    *,
+    admin_only: bool = False,
+) -> WorkspaceMember | None:
+    """Verify active workspace membership (or DB-verified platform_admin) with fail-closed UUID validation."""
+    try:
+        user_role = Role.from_str(current_user.role) if isinstance(current_user.role, str) else current_user.role
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Unrecognized role.",
+        )
+    if user_role == Role.PLATFORM_ADMIN:
+        if await is_verified_platform_admin(session, current_user):
+            return None
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Platform administrator verification failed.",
+        )
+
+    try:
+        ws_uuid = uuid.UUID(str(tenant_id))
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: Invalid workspace context.",
+        )
+
+    if admin_only:
+        return await require_workspace_admin_or_owner(ws_uuid, current_user, session)
+    return await get_workspace_member_or_raise(ws_uuid, current_user, session)
+
+
 def require_workspace_membership() -> Callable[..., Coroutine[Any, Any, WorkspaceMember | None]]:
     """FastAPI dependency to authorize access to a workspace via canonical membership lookup."""
     async def _membership_guard(

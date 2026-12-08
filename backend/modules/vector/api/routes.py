@@ -17,10 +17,7 @@ import structlog
 from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.dependencies.auth import UserContext, require_role
 from backend.core.dependencies.database import get_db
-from backend.core.dependencies.workspace import (
-    get_workspace_member_or_raise,
-    require_workspace_admin_or_owner,
-)
+from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
 from backend.modules.vector.api.dependencies import (
     get_vector_repository,
@@ -57,19 +54,7 @@ async def _authorize_vector_access(
     admin_only: bool = False,
 ) -> None:
     """Verify active workspace membership (and admin/owner role if ``admin_only``) with fail-closed UUID validation."""
-    user_role = Role.from_str(current_user.role) if isinstance(current_user.role, str) else current_user.role
-    if user_role != Role.PLATFORM_ADMIN:
-        try:
-            ws_uuid = uuid.UUID(str(tenant_id))
-        except (ValueError, TypeError):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Forbidden: Invalid workspace context for vector access.",
-            )
-        if admin_only:
-            await require_workspace_admin_or_owner(ws_uuid, current_user, session)
-        else:
-            await get_workspace_member_or_raise(ws_uuid, current_user, session)
+    await authorize_tenant_workspace_access(tenant_id, current_user, session, admin_only=admin_only)
 
 
 async def _authorize_vector_mutation(

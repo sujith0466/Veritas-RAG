@@ -23,5 +23,9 @@ class SmtpSettings(BaseSettings):
 
     @property
     def is_configured(self) -> bool:
-        """Returns True if the required SMTP settings are present."""
-        return bool(self.host and self.port)
+        """Returns True if required SMTP settings (and password when user is set) are present."""
+        if not (self.host and self.port):
+            return False
+        if self.user and not self.password.get_secret_value():
+            return False
+        return True

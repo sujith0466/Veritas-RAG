@@ -20,7 +20,10 @@ AUTH_ACTIONS = {
     "password-reset-verify",
     "password-otp-verify",
     "password-reset-complete",
+    "password-otp-reset",
     "change-password",
+    "change-password-request-code",
+    "change-password-verify-code",
     "change-password-complete",
 }
 

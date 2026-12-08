@@ -288,7 +288,7 @@ async def reset_password(
     "/password/otp/request",
     response_model=SuccessResponse[dict],
     summary="Request OTP for password reset (alias)",
-    dependencies=[Depends(RateLimit("password-otp-request", 5, 3600))],
+    dependencies=[Depends(RateLimit("password-reset-request", 5, 3600))],
 )
 async def request_password_reset_code(
     request: Request,
@@ -332,7 +332,7 @@ async def verify_password_reset_code(
     "/password/otp/verify",
     response_model=SuccessResponse[dict],
     summary="Verify OTP (legacy alias)",
-    dependencies=[Depends(RateLimit("password-otp-verify", 5, 300))],
+    dependencies=[Depends(RateLimit("password-reset-verify", 5, 300))],
 )
 async def verify_password_otp_legacy(
     request: Request,

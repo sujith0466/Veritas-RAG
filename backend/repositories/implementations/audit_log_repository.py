@@ -11,6 +11,7 @@ import uuid
 from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.utils.sql import escape_like
 from backend.models.entities.audit_log import AuditLog
 from backend.repositories.base import ImmutableBaseRepository
 from backend.repositories.interfaces.audit_log_repository import IAuditLogRepository
@@ -87,12 +88,12 @@ class AuditLogRepository(ImmutableBaseRepository[AuditLog], IAuditLogRepository)
             filters.append(AuditLog.created_at <= end_date)
 
         if query and query.strip():
-            q = f"%{query.strip()}%"
+            q = f"%{escape_like(query.strip())}%"
             query_filter = or_(
-                AuditLog.action.ilike(q),
-                AuditLog.resource_type.ilike(q),
-                AuditLog.resource_id.ilike(q),
-                cast(AuditLog.user_id, String).ilike(q),
+                AuditLog.action.ilike(q, escape="\\"),
+                AuditLog.resource_type.ilike(q, escape="\\"),
+                AuditLog.resource_id.ilike(q, escape="\\"),
+                cast(AuditLog.user_id, String).ilike(q, escape="\\"),
             )
             filters.append(query_filter)
 
