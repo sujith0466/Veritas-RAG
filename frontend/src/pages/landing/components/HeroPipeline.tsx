@@ -283,25 +283,6 @@ export function HeroPipeline({ className }: { className?: string }) {
               )
             })}
           </div>
-
-          {/* Footer stats */}
-          <div className="px-4 pb-4 pt-2 border-t border-border/40 flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <div className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
-              <span className="text-xs text-muted-foreground font-medium">Live Processing</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="text-center">
-                <div className="text-xs font-bold text-foreground">99.2%</div>
-                <div className="text-[10px] text-muted-foreground">Accuracy</div>
-              </div>
-              <div className="h-4 w-px bg-border/50" />
-              <div className="text-center">
-                <div className="text-xs font-bold text-foreground">~240ms</div>
-                <div className="text-[10px] text-muted-foreground">Latency</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Outer glow effect */}
