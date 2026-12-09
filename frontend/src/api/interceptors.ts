@@ -100,12 +100,38 @@ apiClient.interceptors.request.use(
 
 // ─── Response Interceptor ─────────────────────────────────────────────────────
 
-let isRefreshing = false
-let refreshQueue: Array<(token: string | null) => void> = []
+let activeRefreshPromise: Promise<string> | null = null
 
-function processRefreshQueue(token: string | null): void {
-  refreshQueue.forEach((cb) => cb(token))
-  refreshQueue = []
+async function executeSharedRefresh(): Promise<string> {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise
+  }
+  activeRefreshPromise = (async () => {
+    try {
+      const newToken = await authService.refresh()
+      const currentUser = useAuthStore.getState().user
+      if (currentUser) {
+        useAuthStore.getState().setAuth(currentUser, newToken)
+      } else {
+        useAuthStore.getState().setToken(newToken)
+      }
+      return newToken
+    } finally {
+      activeRefreshPromise = null
+    }
+  })()
+  return activeRefreshPromise
+}
+
+/**
+ * Shared single-flight 401 token refresh helper for both Axios and SSE fetch callers.
+ */
+export async function refreshAccessTokenSingleFlight(): Promise<string | null> {
+  try {
+    return await executeSharedRefresh()
+  } catch {
+    return null
+  }
 }
 
 apiClient.interceptors.response.use(
@@ -123,7 +149,6 @@ apiClient.interceptors.response.use(
     const status = error.response ? error.response.status : 0
     if (status === 401) {
       if (originalRequest.url?.includes('/auth/refresh')) {
-        processRefreshQueue(null)
         useAuthStore.getState().clearAuth()
         const apiError = error.response?.data?.error
           ? new ApiError(
@@ -138,44 +163,13 @@ apiClient.interceptors.response.use(
       }
 
       if (!originalRequest._retried) {
-        if (isRefreshing) {
-          return new Promise<AxiosResponse>((resolve, reject) => {
-            refreshQueue.push((newToken) => {
-              if (!newToken) {
-                const apiError = error.response?.data?.error
-                  ? new ApiError(
-                      error.response.data.error.message,
-                      error.response.data.error.code,
-                      401,
-                      error.response.data.error.request_id ?? 'unknown',
-                      error.response.data.error.detail as Record<string, unknown> | undefined,
-                    )
-                  : new ApiError('Authentication required', 'UNAUTHORIZED', 401, 'unknown')
-                reject(apiError)
-                return
-              }
-              originalRequest.headers.Authorization = `Bearer ${newToken}`
-              resolve(apiClient(originalRequest))
-            })
-          })
-        }
-
         originalRequest._retried = true
-        isRefreshing = true
 
         try {
-          const newToken = await authService.refresh()
-          const currentUser = useAuthStore.getState().user
-          if (currentUser) {
-            useAuthStore.getState().setAuth(currentUser, newToken)
-          } else {
-            useAuthStore.getState().setToken(newToken)
-          }
-          processRefreshQueue(newToken)
+          const newToken = await executeSharedRefresh()
           originalRequest.headers.Authorization = `Bearer ${newToken}`
           return apiClient(originalRequest)
         } catch (refreshError: unknown) {
-          processRefreshQueue(null)
           const isAuthRejection =
             refreshError instanceof ApiError &&
             (refreshError.status === 401 || refreshError.status === 403)
@@ -195,8 +189,6 @@ apiClient.interceptors.response.use(
               )
             : new ApiError('Authentication required', 'UNAUTHORIZED', 401, 'unknown')
           return Promise.reject(apiError)
-        } finally {
-          isRefreshing = false
         }
       }
     }

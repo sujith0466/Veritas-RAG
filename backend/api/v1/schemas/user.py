@@ -1,7 +1,9 @@
 """User Profile API Schemas."""
 
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from backend.core.auth.avatar_urls import sign_avatar_url
 
 
 class UserProfileData(BaseModel):
@@ -17,6 +19,11 @@ class UserProfileData(BaseModel):
     language: str
     theme_preference: str
     version: int
+
+    @field_validator("avatar_url", mode="before")
+    @classmethod
+    def sign_internal_avatar_url(cls, v: str | None) -> str | None:
+        return sign_avatar_url(v)
 
 
 class UserProfileResponse(BaseModel):

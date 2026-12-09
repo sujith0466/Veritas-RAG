@@ -139,6 +139,8 @@ class OpenRouterProvider(LLMProvider):
                                 "status_code": response.status_code,
                             }
                         )
+                        if response.status_code == 429:
+                            break
                         continue
 
                     data = response.json()

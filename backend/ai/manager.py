@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+import random
 import time
 from typing import Any
 import uuid
@@ -59,6 +60,14 @@ class LLMProviderManager(LLMProvider):
     ) -> None:
         self._settings = get_settings().ai
         self._cb_engine = circuit_breaker or CircuitBreakerEngine()
+        self._provider_semaphores: dict[str, asyncio.Semaphore] = {}
+
+    def _get_provider_semaphore(self, provider_name: str) -> asyncio.Semaphore:
+        sem = self._provider_semaphores.get(provider_name)
+        if sem is None:
+            sem = asyncio.Semaphore(10)
+            self._provider_semaphores[provider_name] = sem
+        return sem
 
     @property
     def circuit_breaker(self) -> CircuitBreakerEngine:
@@ -203,7 +212,8 @@ class LLMProviderManager(LLMProvider):
                         provider=provider_name,
                         attempt=attempt,
                     )
-                    response = await provider.generate(request)
+                    async with self._get_provider_semaphore(provider_name):
+                        response = await provider.generate(request)
                     latency = (time.monotonic() - start_time) * 1000
 
                     self._record_metrics(provider_name, success=True, latency=latency)
@@ -289,8 +299,18 @@ class LLMProviderManager(LLMProvider):
                         status_code=status_code,
                     )
 
-                    if attempt < max_retries and self._is_retryable(exc):
-                        delay = initial_delay * (2**attempt)
+                    already_exhausted = (
+                        getattr(exc, "detail", {}).get("error_code") == "UPSTREAM_LLM_ERROR"
+                        and status_code == 429
+                    )
+                    if attempt < max_retries and self._is_retryable(exc) and not already_exhausted:
+                        delay = initial_delay * (2**attempt) + random.uniform(0.0, 0.25)
+                        retry_after = getattr(exc, "retry_after", None)
+                        if retry_after:
+                            try:
+                                delay = max(delay, min(float(retry_after), 15.0))
+                            except (TypeError, ValueError):
+                                pass
                         logger.info(
                             "Retrying transient LLM error",
                             provider=provider_name,
@@ -355,8 +375,8 @@ class LLMProviderManager(LLMProvider):
             errors=errors,
         )
         raise LLMProviderException(
-            message=f"All configured LLM providers failed: {[e['provider'] + ': ' + e['error'] for e in errors]}",
-            detail={"errors": errors, "attempted_providers": priority_list},
+            message="All configured LLM providers are currently unavailable. Please try again shortly.",
+            detail={"error_code": "LLM_UNAVAILABLE"},
         )
 
     async def stream(self, request: LLMRequest) -> AsyncIterator[str]:
@@ -499,9 +519,9 @@ class LLMProviderManager(LLMProvider):
                             status_code=status_code,
                         )
                         raise LLMProviderException(
-                            message=f"Stream aborted mid-generation from {provider_name}: {exc}",
+                            message="AI response stream was interrupted. Please try again.",
                             detail={
-                                "failed_provider": provider_name,
+                                "error_code": "LLM_STREAM_INTERRUPTED",
                                 "chunks_yielded": chunks_yielded,
                                 "is_interrupted": True,
                             },
@@ -522,7 +542,7 @@ class LLMProviderManager(LLMProvider):
                     )
 
                     if attempt < max_retries and self._is_retryable(exc):
-                        delay = initial_delay * (2**attempt)
+                        delay = initial_delay * (2**attempt) + random.uniform(0.0, 0.25)
                         logger.info(
                             "Retrying transient LLM stream error",
                             provider=provider_name,
@@ -557,8 +577,8 @@ class LLMProviderManager(LLMProvider):
             errors=errors,
         )
         raise LLMProviderException(
-            message=f"All configured LLM providers failed for streaming: {[e['provider'] + ': ' + e['error'] for e in errors]}",
-            detail={"errors": errors, "attempted_providers": priority_list},
+            message="All configured LLM providers are currently unavailable for streaming. Please try again shortly.",
+            detail={"error_code": "LLM_UNAVAILABLE"},
         )
 
     async def health_check(self) -> bool:

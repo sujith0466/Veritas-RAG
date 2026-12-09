@@ -35,15 +35,35 @@ class StartupValidator:
         """Layer 1: Configuration validation. No network I/O."""
         self._validate_environment()
         self._validate_jwt_security()
+        self._validate_host_and_cors()
         self._validate_embeddings()
         self._validate_consistency()
+
+    def _validate_host_and_cors(self) -> None:
+        """Verify TrustedHost and CORS origins are fail-closed in production/staging."""
+        if self.settings.app.is_production_like:
+            sec = self.settings.security
+            if not sec.allowed_hosts or "*" in sec.allowed_hosts:
+                self._fail("Production/staging requires explicit non-wildcard ALLOWED_HOSTS")
+            if not sec.cors_origins:
+                self._fail("Production/staging requires explicit CORS_ORIGINS (or FRONTEND_URL)")
+            for origin in sec.cors_origins:
+                lower = origin.lower()
+                if (
+                    origin == "*"
+                    or lower == "null"
+                    or "localhost" in lower
+                    or "127.0.0.1" in lower
+                    or not lower.startswith("https://")
+                ):
+                    self._fail(f"Unsafe production/staging CORS origin rejected: {origin}")
+        self._pass("Host and CORS configuration validated")
 
     def _validate_jwt_security(self) -> None:
         """Verify JWT security settings against environment requirements."""
         import os
 
-        env = self.settings.app.environment.lower()
-        if env in ("production", "prod", "staging"):
+        if self.settings.app.is_production_like:
             sec = self.settings.security
             allowed_algs = sec.allowed_jwt_algorithms
             signing_alg = sec.jwt_signing_algorithm

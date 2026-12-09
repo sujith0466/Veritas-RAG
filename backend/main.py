@@ -189,9 +189,9 @@ def create_app() -> FastAPI:
             "Self-Correcting Retrieval-Augmented Generation."
         ),
         version=settings.app.version,
-        docs_url=None if settings.app.is_production else "/docs",
-        redoc_url=None if settings.app.is_production else "/redoc",
-        openapi_url=None if settings.app.is_production else "/openapi.json",
+        docs_url=None if settings.app.is_production_like else "/docs",
+        redoc_url=None if settings.app.is_production_like else "/redoc",
+        openapi_url=None if settings.app.is_production_like else "/openapi.json",
         lifespan=lifespan,
     )
 
@@ -227,7 +227,7 @@ def create_app() -> FastAPI:
     # Security response headers
     app.add_middleware(
         SecurityHeadersMiddleware,
-        is_production=settings.app.is_production,
+        is_production=settings.app.is_production_like,
     )
 
     # Observability metrics and OpenTelemetry span (runs inside CorrelationID)

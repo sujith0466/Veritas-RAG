@@ -8,7 +8,7 @@ from pydantic import ValidationError
 import redis.asyncio as redis
 import structlog
 
-from backend.core.config import get_settings
+from backend.cache.client import get_redis_client
 from backend.core.security.jwt import get_jwt_service
 from backend.models.entities.user import User
 from backend.core.dependencies.database import get_db
@@ -89,9 +89,12 @@ async def websocket_notifications(
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Workspace membership required")
             return
 
-    # 2. Connect to Redis Pub/Sub for the user's specific workspace
-    settings = get_settings()
-    redis_client = redis.from_url(settings.redis.redis_url)
+    # 2. Connect to Redis Pub/Sub via shared Redis connection pool
+    redis_client = get_redis_client()
+    if redis_client is None:
+        await websocket.close(code=status.WS_1013_TRY_AGAIN_LATER, reason="Notification service unavailable")
+        return
+
     pubsub = redis_client.pubsub()
 
     channel_name = f"workspace:{tenant_id}:notifications"
@@ -134,12 +137,12 @@ async def websocket_notifications(
         logger.error(f"WebSocket error: {e}")
         try:
             await websocket.close(code=status.WS_1011_INTERNAL_ERROR)
-        except:
+        except Exception:
             pass
     finally:
-        await pubsub.unsubscribe(channel_name)
-        await pubsub.close()
-        await redis_client.aclose()
+        if pubsub is not None:
+            await pubsub.unsubscribe(channel_name)
+            await pubsub.close()
 
 
 # --- REST Endpoints for Notification Center & Navbar Bell ---

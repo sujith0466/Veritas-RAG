@@ -8,12 +8,23 @@ export const appQueryClient = new QueryClient({
       staleTime: 1000 * 30, // 30 seconds
       retry: (failureCount: number, error: any) => {
         if (error instanceof ApiError) {
-          // Do not retry Auth or Validation errors
-          if (error.isAuthError() || error.isValidationError()) {
+          // Do not retry Auth, Validation, NotFound, Conflict, RateLimit, or Gateway errors already retried by apiClient
+          if (
+            error.isAuthError() ||
+            error.isValidationError() ||
+            error.status === 404 ||
+            error.status === 409 ||
+            error.status === 429 ||
+            error.status === 502 ||
+            error.status === 503 ||
+            error.status === 504 ||
+            error.code === 'GATEWAY_ERROR' ||
+            error.code === 'NETWORK_ERROR'
+          ) {
             return false
           }
         }
-        return failureCount < 2
+        return failureCount < 1
       },
       refetchOnWindowFocus: false,
     },

@@ -41,40 +41,65 @@ class UserDeletionEligibilityResult:
     details: Optional[dict] = None
 
 
-class LifecycleException(Exception):
-    pass
+from http import HTTPStatus
+from backend.core.exceptions.base import ApplicationException
+
+
+class LifecycleException(ApplicationException):
+    http_status: int = HTTPStatus.BAD_REQUEST
+    error_code: str = "LIFECYCLE_001"
 
 
 class ReauthenticationFailedException(LifecycleException):
-    pass
+    http_status: int = HTTPStatus.UNAUTHORIZED
+    error_code: str = "AUTH_001"
 
 
 class UserDeletionIneligibleException(LifecycleException):
     """Raised when account deletion or deactivation is blocked under WP 7.9 gates."""
 
+    http_status: int = HTTPStatus.CONFLICT
+    error_code: str = "WORKSPACE_CONFLICT"
+
     def __init__(self, code: str, reason: str, details: Optional[dict] = None):
         self.code = code
         self.reason = reason
-        self.details = details or {}
-        super().__init__(f"{code}: {reason}")
+        super().__init__(
+            message=f"{code}: {reason}",
+            detail=details or {},
+            error_code=code,
+        )
 
 
 class SoleWorkspaceOwnerConflictException(LifecycleException):
+    http_status: int = HTTPStatus.CONFLICT
+    error_code: str = "WORKSPACE_CONFLICT"
+
     def __init__(self, workspace_names: list[str]):
         self.workspace_names = workspace_names
         super().__init__(
-            f"Cannot deactivate account. You are the sole owner of active workspace(s): "
-            f"{', '.join(workspace_names)}. Please transfer ownership or delete the workspace first."
+            message=(
+                f"Cannot deactivate account. You are the sole owner of active workspace(s): "
+                f"{', '.join(workspace_names)}. Please transfer ownership or delete the workspace first."
+            ),
+            detail={"workspace_names": workspace_names},
         )
 
 
 class InactiveWorkspaceOwnerConflictException(LifecycleException):
     """Raised for Case C: owner of inactive, suspended, or deleted workspace (blocked under governance)."""
+
+    http_status: int = HTTPStatus.CONFLICT
+    error_code: str = "WORKSPACE_CONFLICT"
+
     def __init__(self, workspace_names: list[str]):
         self.workspace_names = workspace_names
         super().__init__(
-            f"Cannot deactivate account. You hold an OWNER role in inactive or deleted workspace(s): "
-            f"{', '.join(workspace_names)}. Owner deactivation for inactive workspaces is blocked."
+            message=(
+                f"Cannot deactivate account. You hold an OWNER role in inactive or deleted workspace(s): "
+                f"{', '.join(workspace_names)}. Owner deactivation for inactive workspaces is blocked."
+            ),
+            detail={"workspace_names": workspace_names},
         )
 
 

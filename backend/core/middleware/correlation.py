@@ -11,6 +11,7 @@ Behaviour:
 
 import uuid
 
+import structlog
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
@@ -30,7 +31,12 @@ class CorrelationIDMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         correlation_id = request.headers.get(CORRELATION_ID_HEADER) or str(uuid.uuid4())
         request.state.correlation_id = correlation_id
-
-        response = await call_next(request)
-        response.headers[CORRELATION_ID_HEADER] = correlation_id
-        return response
+        structlog.contextvars.bind_contextvars(correlation_id=correlation_id)
+        try:
+            response = await call_next(request)
+            response.headers[CORRELATION_ID_HEADER] = correlation_id
+            for hdr_k, hdr_v in getattr(request.state, "rate_limit_headers", {}).items():
+                response.headers.setdefault(hdr_k, hdr_v)
+            return response
+        finally:
+            structlog.contextvars.unbind_contextvars("correlation_id")

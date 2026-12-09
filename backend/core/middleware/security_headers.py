@@ -50,15 +50,18 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         )
         # Cross-origin policies
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
-        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        if request.url.path.startswith("/api/v1/storage/avatars/"):
+            response.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
+        else:
+            response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
 
         # Content Security Policy (CSP) & Cache Control
-        if request.url.path.startswith("/api/"):
+        if request.url.path.startswith("/api/") or request.url.path == "/metrics":
             # Strict API CSP: APIs return data, not executable scripts or frames
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; frame-ancestors 'none'"
             )
-            # Prevent caching of API responses
+            # Prevent caching of API and metrics responses
             response.headers["Cache-Control"] = (
                 "no-store, no-cache, must-revalidate, max-age=0"
             )

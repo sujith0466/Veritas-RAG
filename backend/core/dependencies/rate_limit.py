@@ -13,6 +13,11 @@ from backend.cache.rate_limit import RateLimiter, RateLimitExceeded
 AUTH_ACTIONS = {
     "login",
     "register",
+    "refresh",
+    "logout",
+    "sso-login",
+    "sso-callback",
+    "join-intent",
     "forgot-password",
     "reset-password",
     "password-reset-request",
@@ -155,10 +160,15 @@ def RateLimit(
                     # to prevent duplicate failure telemetry and redundant connection timeouts.
                     break
 
-            # 5. Attach RFC 6585 and X-RateLimit headers to response
-            response.headers["X-RateLimit-Limit"] = str(limit)
-            response.headers["X-RateLimit-Remaining"] = str(min_remaining)
-            response.headers["X-RateLimit-Reset"] = str(max_reset)
+            # 5. Attach RFC 6585 and X-RateLimit headers to response & request.state (for StreamingResponse)
+            rate_headers = {
+                "X-RateLimit-Limit": str(limit),
+                "X-RateLimit-Remaining": str(min_remaining),
+                "X-RateLimit-Reset": str(max_reset),
+            }
+            request.state.rate_limit_headers = rate_headers
+            for hdr_k, hdr_v in rate_headers.items():
+                response.headers[hdr_k] = hdr_v
 
         except RateLimitExceeded as exc:
             headers = {

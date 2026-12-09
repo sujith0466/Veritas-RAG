@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, Outlet, useLocation, useSearchParams } f
 import { Suspense } from 'react'
 import { lazyRetry } from '@/utils/lazyRetry'
 import { AppProvider } from '@/providers/AppProvider'
+import { RouteErrorFallback } from '@/components/common/ErrorBoundary'
 
 // Lazy-loaded Shell Layouts to prevent monolithic entry bundle bloating
 const LandingLayout = lazyRetry(() => import('@/components/layouts/LandingLayout').then(m => ({ default: m.LandingLayout })), 'LandingLayout')
@@ -231,6 +232,7 @@ export function LegacyHealthRedirect() {
 export const router = createBrowserRouter([
   {
     element: <AppProvider><OutletWithAnimation /></AppProvider>,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         path: '/',

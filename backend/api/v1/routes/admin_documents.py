@@ -19,6 +19,7 @@ from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import get_current_user
 from backend.core.dependencies.database import get_db
+from backend.core.dependencies.rate_limit import RateLimit
 from backend.core.dependencies.rbac import require_role
 from backend.core.permissions.rbac import Role
 from backend.document.models.document import Document
@@ -102,6 +103,7 @@ async def _resolve_target_tenant(
     "/pipeline-health",
     response_model=SuccessResponse[PipelineHealthData],
     summary="Get document pipeline health and stranded job diagnostics",
+    dependencies=[Depends(RateLimit("admin_pipeline_health", 30, 60))],
 )
 async def get_pipeline_health(
     request: Request,

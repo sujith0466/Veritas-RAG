@@ -398,7 +398,9 @@ async def detailed_health(
     """Full dependency breakdown for operator dashboards and authorized diagnostic access."""
     user_role = Role.from_str(str(_user.role))
     if user_role == Role.PLATFORM_ADMIN:
-        pass  # Platform admin has direct operator access
+        from backend.core.dependencies.auth import verify_platform_admin_db
+
+        await verify_platform_admin_db(session, _user)
     elif user_role in (Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR):
         raw_ticket = request.headers.get("X-Justification-Ticket-ID")
         ticket_id = validate_diagnostic_ticket(raw_ticket)

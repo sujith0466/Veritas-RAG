@@ -43,3 +43,5 @@ email-validator>=2.0.0
 dnspython>=2.6.0
 trafilatura>=1.8.0
 aiosmtplib>=3.0.0
+yara-x==1.25.0
+oletools==0.60.2

@@ -8,7 +8,7 @@ import os
 
 def get_default_cors() -> str:
     if (os.getenv("APP_ENVIRONMENT") or os.getenv("ENVIRONMENT") or "development").strip().lower() in ("production", "prod", "staging"):
-        return os.getenv("FRONTEND_URL", "http://localhost:5173")
+        return os.getenv("FRONTEND_URL", "").strip().rstrip("/")
     return "http://localhost:5173,http://localhost:3000"
 
 class SecuritySettings(BaseSettings):
@@ -20,14 +20,23 @@ class SecuritySettings(BaseSettings):
         alias="CORS_ORIGINS",
     )
     cors_allow_credentials: bool = Field(default=True, alias="CORS_ALLOW_CREDENTIALS")
-    cors_allow_methods: list[str] = Field(default=["*"])
-    cors_allow_headers: list[str] = Field(default=["*"])
+    cors_allow_methods: list[str] = Field(
+        default=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+    )
+    cors_allow_headers: list[str] = Field(
+        default=[
+            "Authorization",
+            "Content-Type",
+            "X-Correlation-ID",
+            "X-Workspace-ID",
+            "X-Tenant-ID",
+            "X-Justification-Ticket-ID",
+        ]
+    )
 
     # Allowed hosts — comma-separated; empty string = allow all
     allowed_hosts_str: str = Field(default="", alias="ALLOWED_HOSTS")
 
-    # Rate limiting
-    rate_limit_per_minute: int = Field(default=60, alias="RATE_LIMIT_PER_MINUTE")
 
     # Trusted Proxies (explicit comma-separated CIDRs, IPs, or hostnames)
     trusted_proxies_str: str = Field(
@@ -67,10 +76,13 @@ class SecuritySettings(BaseSettings):
     @field_validator("cors_origins_str")
     @classmethod
     def validate_cors_origins(cls, v: str) -> str:
-        origins = [o.strip() for o in v.split(",") if o.strip()]
-        if not origins:
+        origins = [o.strip().rstrip("/") for o in v.split(",") if o.strip()]
+        if any(o.lower() == "null" for o in origins):
+            raise ValueError("CORS_ORIGINS cannot contain 'null'")
+        env = (os.getenv("APP_ENVIRONMENT") or os.getenv("ENVIRONMENT") or "development").strip().lower()
+        if not origins and env not in ("production", "prod", "staging"):
             raise ValueError("CORS_ORIGINS must contain at least one origin")
-        return v
+        return ",".join(origins)
 
     @model_validator(mode="after")
     def validate_cors_credentials_policy(self) -> "SecuritySettings":
@@ -80,7 +92,7 @@ class SecuritySettings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins_str.split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in self.cors_origins_str.split(",") if o.strip()]
 
     @property
     def allowed_hosts(self) -> list[str]:

@@ -186,7 +186,7 @@ class InvitationRateLimiter:
         if len(email_list) >= 5:
             raise InvitationRateLimitError("Daily invitation limit for this recipient email exceeded (max 5/day).")
 
-        # Record timestamps
+        # Record timestamps (evict empty keys to prevent unbounded memory growth)
         ws_list.append(now)
         self._workspace_timestamps[ws_key] = ws_list
 
@@ -195,6 +195,50 @@ class InvitationRateLimiter:
 
         email_list.append(now)
         self._email_timestamps[email_key] = email_list
+
+        for store, cutoff in (
+            (self._workspace_timestamps, one_hour_ago),
+            (self._inviter_timestamps, one_hour_ago),
+            (self._email_timestamps, one_day_ago),
+        ):
+            stale_keys = [k for k, v in store.items() if not v or v[-1] <= cutoff]
+            for k in stale_keys:
+                del store[k]
+
+    async def check_and_record_async(
+        self, workspace_id: uuid.UUID, inviter_id: uuid.UUID, email: str
+    ) -> None:
+        """Enforce invitation limits via distributed Redis RateLimiter, falling back to in-memory if unconfigured."""
+        from backend.cache.client import get_redis_client
+        from backend.cache.rate_limit import RateLimitExceeded, RateLimiter
+
+        redis_client = get_redis_client()
+        if redis_client is None:
+            self.check_and_record(workspace_id, inviter_id, email)
+            return
+
+        ws_key = str(workspace_id)
+        inv_key = str(inviter_id)
+        email_hash = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()
+
+        checks = (
+            (ws_key, "invite_workspace", ws_key, 100, 3600, "Workspace invitation rate limit exceeded (max 100/hour)."),
+            (ws_key, "invite_inviter", inv_key, 20, 3600, "Inviter hourly invitation limit reached (max 20/hour)."),
+            ("global", "invite_email", email_hash, 5, 86400, "Daily invitation limit for this recipient email exceeded (max 5/day)."),
+        )
+        for tenant_arg, action_arg, entity_arg, limit_arg, window_arg, err_msg in checks:
+            try:
+                await RateLimiter.check_limit(
+                    tenant=tenant_arg,
+                    domain="auth",
+                    action=action_arg,
+                    entity_id=entity_arg,
+                    limit=limit_arg,
+                    window_seconds=window_arg,
+                    degradation_policy="fail_closed",
+                )
+            except RateLimitExceeded as exc:
+                raise InvitationRateLimitError(err_msg) from exc
 
 
 _rate_limiter = InvitationRateLimiter()
@@ -329,7 +373,7 @@ class WorkspaceInvitationService:
         await self._verify_actor_permission(workspace_id, actor_id, role_upper)
 
         # 3. Enforce rate limits
-        self.rate_limiter.check_and_record(workspace_id, actor_id, email_normalized)
+        await self.rate_limiter.check_and_record_async(workspace_id, actor_id, email_normalized)
 
         # 4. Check if invitee is already an active member
         # Check by email lookup in users table

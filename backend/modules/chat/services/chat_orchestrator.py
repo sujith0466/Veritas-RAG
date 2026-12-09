@@ -84,6 +84,13 @@ class ChatOrchestrator:
             return
 
         SSE_ACTIVE_STREAMS.inc()
+        sse_stream_counted = True
+
+        def _dec_sse_active_streams() -> None:
+            nonlocal sse_stream_counted
+            if sse_stream_counted:
+                sse_stream_counted = False
+                SSE_ACTIVE_STREAMS.dec()
         stream_chunks_count = 0
         redis_key = f"raguard:{tenant_id}:{user_id}:{session_id}:sse:{correlation_id}"
         is_recovering = bool(last_event_id and settings.features.enable_sse_recovery)
@@ -680,39 +687,44 @@ class ChatOrchestrator:
             return
 
         # 2. Delegate to AIWrapperService
-        req = AIWrapperRequest(
-            session_id=uuid.UUID(session_id) if '-' in session_id else None,
-            workspace_id=workspace_id,
-            tenant_id=tenant_uuid,
-            query=query,
-            conversation_history=conversation_history,
-            stream=True,
-            model=user_ai_prefs.get("default_model"),
-            max_answer_tokens=max_answer_tokens if max_answer_tokens is not None else 1024,
-            temperature=user_ai_prefs.get("temperature"),
-            custom_system_prompt=user_ai_prefs.get("system_prompt"),
-        )
+        try:
+            req = AIWrapperRequest(
+                session_id=uuid.UUID(session_id) if '-' in session_id else None,
+                workspace_id=workspace_id,
+                tenant_id=tenant_uuid,
+                query=query,
+                conversation_history=conversation_history,
+                stream=True,
+                model=user_ai_prefs.get("default_model"),
+                max_answer_tokens=max_answer_tokens if max_answer_tokens is not None else 1024,
+                temperature=user_ai_prefs.get("temperature"),
+                custom_system_prompt=user_ai_prefs.get("system_prompt"),
+            )
 
-        full_assistant_text = ""
-        final_citations: list[dict[str, Any]] = []
-        seen_citation_indices: set[int] = set()
-        final_wrapper_metadata = {}
-        is_grounded = False
-        reliability_score = 0.0
-        is_interrupted = False
-        terminal_error = None
-        llm_invoked = False
-        workspace_validation_rejected = False
-        ttft_recorded = False
-        buffer_enabled = bool(settings.features.enable_sse_recovery and redis)
+            full_assistant_text = ""
+            final_citations: list[dict[str, Any]] = []
+            seen_citation_indices: set[int] = set()
+            final_wrapper_metadata = {}
+            is_grounded = False
+            reliability_score = 0.0
+            is_interrupted = False
+            terminal_error = None
+            llm_invoked = False
+            workspace_validation_rejected = False
+            ttft_recorded = False
+            buffer_enabled = bool(settings.features.enable_sse_recovery and redis)
 
-        # Emit initial progress event: preflight complete, knowledge retrieval commencing (REC-001)
-        progress_dto = SSEMessageDTO.progress(
-            stage="retrieving",
-            message="Searching knowledge base...",
-            correlation_id=correlation_id,
-        )
-        yield progress_dto.to_sse_string()
+            # Emit initial progress event: preflight complete, knowledge retrieval commencing (REC-001)
+            progress_dto = SSEMessageDTO.progress(
+                stage="retrieving",
+                message="Searching knowledge base...",
+                correlation_id=correlation_id,
+            )
+            yield progress_dto.to_sse_string()
+        except BaseException:
+            await _release_session_lock()
+            _dec_sse_active_streams()
+            raise
 
         try:
             llm_invoked = True
@@ -954,7 +966,7 @@ class ChatOrchestrator:
             yield err.to_sse_string()
             return
         finally:
-            SSE_ACTIVE_STREAMS.dec()
+            _dec_sse_active_streams()
             SSE_CHUNKS_PER_STREAM.observe(stream_chunks_count)
             duration_seconds = time.perf_counter() - started_at
             SSE_STREAM_DURATION_SECONDS.observe(duration_seconds)

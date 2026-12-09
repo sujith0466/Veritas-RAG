@@ -16,6 +16,7 @@ import structlog
 from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.dependencies.auth import get_optional_user
 from backend.core.dependencies.database import get_db
+from backend.core.dependencies.rate_limit import RateLimit
 from backend.document.schemas.bulk_upload import (
     BatchProgressResponse,
     BulkUploadRequest,
@@ -51,6 +52,7 @@ def _resolve_tenant_and_owner(
     response_model=SuccessResponse[BulkUploadResponse],
     status_code=status.HTTP_201_CREATED,
     summary="Initiate a bulk upload batch",
+    dependencies=[Depends(RateLimit("bulk_uploads", 10, 60, domain="documents"))],
 )
 async def initiate_bulk_upload(
     payload: BulkUploadRequest,
@@ -96,6 +98,7 @@ async def initiate_bulk_upload(
     "/{batch_id}",
     response_model=SuccessResponse[BatchProgressResponse],
     summary="Get bulk upload batch progress",
+    dependencies=[Depends(RateLimit("bulk_uploads_progress", 60, 60, domain="documents"))],
 )
 async def get_batch_progress(
     batch_id: uuid.UUID,
@@ -122,6 +125,7 @@ async def get_batch_progress(
     "/{batch_id}/cancel",
     response_model=SuccessResponse[dict],
     summary="Cancel a bulk upload batch",
+    dependencies=[Depends(RateLimit("bulk_uploads_cancel", 30, 60, domain="documents"))],
 )
 async def cancel_bulk_upload(
     batch_id: uuid.UUID,

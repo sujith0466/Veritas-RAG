@@ -14,6 +14,7 @@ from backend.document.validators.pipeline import ValidationPipeline
 from backend.document.validators.virus_scan import (
     ClamAVScanner,
     CleanPassScanner,
+    CompositeDocumentScanner,
     get_virus_scanner,
 )
 
@@ -144,16 +145,25 @@ async def test_clamav_oversized_upload_rejected_val_001():
 
 def test_get_virus_scanner_dev_bypass_vs_production_fail_closed():
     with (
-        patch.dict(os.environ, {"CLAMAV_ENABLED": "false"}, clear=False),
+        patch.dict(
+            os.environ,
+            {"CLAMAV_ENABLED": "false", "LOCAL_SCANNER_ENABLED": "false", "MALWARE_SCANNER_MODE": ""},
+            clear=False,
+        ),
         patch("backend.document.validators.virus_scan.get_settings") as mock_settings,
     ):
         mock_settings.return_value = SimpleNamespace(app=SimpleNamespace(environment="development"))
         assert isinstance(get_virus_scanner(), CleanPassScanner)
 
+        # Production defaults to CompositeDocumentScanner (never CleanPassScanner)
         mock_settings.return_value = SimpleNamespace(app=SimpleNamespace(environment="production"))
         prod_scanner = get_virus_scanner()
-        assert isinstance(prod_scanner, ClamAVScanner)
+        assert isinstance(prod_scanner, CompositeDocumentScanner)
 
         # ValidationPipeline defaults to get_virus_scanner()
         pipeline = ValidationPipeline()
-        assert isinstance(pipeline.virus_scanner, ClamAVScanner)
+        assert isinstance(pipeline.virus_scanner, CompositeDocumentScanner)
+
+        # Optional ClamAV mode remains selectable in production
+        with patch.dict(os.environ, {"MALWARE_SCANNER_MODE": "clamav"}, clear=False):
+            assert isinstance(get_virus_scanner(), ClamAVScanner)

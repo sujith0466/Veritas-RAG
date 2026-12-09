@@ -9,7 +9,7 @@ import remarkGfm from 'remark-gfm'
 import { useChatStore, ChatMessage, isDefaultChatTitle } from '@/stores/chatStore'
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkspaceStore } from '@/stores/workspaceStore'
-import { authService } from '@/services/auth/authService'
+import { refreshAccessTokenSingleFlight } from '@/api/interceptors'
 import { useToast } from '@/hooks/useToast'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { cn } from '@/utils/cn'
@@ -147,6 +147,8 @@ export function applyProgressUpdate(
 export function AIChatPage() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
+  const navigateRef = useRef(navigate)
+  navigateRef.current = navigate
   const location = useLocation()
   const {
     activeSession,
@@ -420,7 +422,7 @@ export function AIChatPage() {
       if (useChatStore.getState().activeSession?.id !== sessionId) {
         fetchSession(sessionId).catch(() => {
           setMessages([])
-          navigate('/chat', { replace: true })
+          navigateRef.current('/chat', { replace: true })
         })
       }
     } else {
@@ -445,7 +447,7 @@ export function AIChatPage() {
         flushScheduledRef.current = false
       }
     }
-  }, [sessionId, fetchSession, navigate])
+  }, [sessionId, fetchSession])
 
   useEffect(() => {
     if (activeSession?.messages && !isStreaming && !hasOptimisticContent.current) {
@@ -643,7 +645,8 @@ export function AIChatPage() {
     setMessages(prev => [...prev, tempUserMessage, tempAssistantMessage])
     setIsStreaming(true)
 
-    abortControllerRef.current = new AbortController()
+    const streamAbortController = new AbortController()
+    abortControllerRef.current = streamAbortController
 
     try {
       const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -659,7 +662,7 @@ export function AIChatPage() {
             ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
           },
           body: JSON.stringify({ query: currentQuery }),
-          signal: abortControllerRef.current!.signal
+          signal: streamAbortController.signal
         })
 
       let token = useAuthStore.getState().token
@@ -667,10 +670,9 @@ export function AIChatPage() {
 
       if (response.status === 401) {
         try {
-          const refreshedToken = await authService.refresh()
+          const refreshedToken = await refreshAccessTokenSingleFlight()
           if (refreshedToken) {
             token = refreshedToken
-            useAuthStore.setState({ token: refreshedToken })
             response = await doFetch(refreshedToken)
           }
         } catch {
@@ -757,15 +759,20 @@ export function AIChatPage() {
 
       let isStreamDone = false
       let hadTerminalError = false
+      let receivedTerminalEvent = false
       // eslint-disable-next-line no-constant-condition
       while (!isStreamDone) {
         const { done, value } = await reader.read()
         if (done) {
-          isStreamDone = true
-          break
+          if (buffer.trim().length > 0 && !buffer.includes('\n\n')) {
+            buffer += '\n\n'
+          } else {
+            isStreamDone = true
+            break
+          }
+        } else {
+          buffer += decoder.decode(value, { stream: true })
         }
-
-        buffer += decoder.decode(value, { stream: true })
 
         while (buffer.includes('\n\n')) {
           if (currentStreamTokenRef.current !== streamToken) {
@@ -810,6 +817,7 @@ export function AIChatPage() {
                   finalReliability = data.is_fully_grounded ? 1.0 : 0.5
                 }
                 flushImmediately(finalReliability)
+                receivedTerminalEvent = true
                 isStreamDone = true
               } else if (data.text_delta !== undefined || data.citations_delta) {
                 scheduleFlush()
@@ -846,6 +854,7 @@ export function AIChatPage() {
               console.error('Failed to parse error data', err)
             }
             hadTerminalError = true
+            receivedTerminalEvent = true
             isStreamDone = true
           } else if (eventType === 'progress' && eventData) {
             hasConfirmedPersisted = true
@@ -860,6 +869,7 @@ export function AIChatPage() {
               accumulatedText: accumulatedTextRef.current,
             }))
           } else if (eventType === 'done') {
+            receivedTerminalEvent = true
             hasConfirmedPersisted = true
             if (activeDraftKey) {
               clearSessionDraft(activeDraftKey)
@@ -897,7 +907,25 @@ export function AIChatPage() {
         return newMsgs
       })
 
-      const streamSucceeded = !hadTerminalError || accumulatedTextRef.current.trim().length > 0
+      if (!receivedTerminalEvent && !hadTerminalError) {
+        hadTerminalError = true
+        setMessages(prev => {
+          const newMsgs = [...prev]
+          if (newMsgs.length > 0) {
+            const lastMsg = newMsgs[newMsgs.length - 1]
+            newMsgs[newMsgs.length - 1] = {
+              ...lastMsg,
+              metadata_json: {
+                ...(lastMsg.metadata_json as any || {}),
+                status: 'INTERRUPTED',
+              },
+            }
+          }
+          return newMsgs
+        })
+      }
+
+      const streamSucceeded = receivedTerminalEvent && !hadTerminalError
       if (streamSucceeded) {
         await ensureSessionAutoTitle(targetSessionId)
       }
@@ -1051,6 +1079,17 @@ export function AIChatPage() {
       setMessages(prev => {
         const idx = prev.findIndex(m => m.id === messageId)
         return idx !== -1 ? prev.slice(0, idx) : prev
+      })
+      useChatStore.setState(state => {
+        if (!state.activeSession?.messages || state.activeSession.id !== sessionId) return state
+        const idx = state.activeSession.messages.findIndex(m => m.id === messageId)
+        if (idx === -1) return state
+        return {
+          activeSession: {
+            ...state.activeSession,
+            messages: state.activeSession.messages.slice(0, idx),
+          },
+        }
       })
       setEditingMessageId(null)
       const streamOk = await executeStream(sessionId, newText)

@@ -28,16 +28,28 @@ class AppSettings(BaseSettings):
     }
 
     @property
+    def normalized_environment(self) -> str:
+        return self.environment.strip().lower()
+
+    @property
     def is_development(self) -> bool:
-        return self.environment in ("development", "dev")
+        return self.normalized_environment in ("development", "dev")
 
     @property
     def is_testing(self) -> bool:
-        return self.environment in ("testing", "test")
+        return self.normalized_environment in ("testing", "test")
+
+    @property
+    def is_staging(self) -> bool:
+        return self.normalized_environment == "staging"
 
     @property
     def is_production(self) -> bool:
-        return self.environment in ("production", "prod")
+        return self.normalized_environment in ("production", "prod")
+
+    @property
+    def is_production_like(self) -> bool:
+        return self.normalized_environment in ("production", "prod", "staging")
 
 
 class ServerSettings(BaseSettings):

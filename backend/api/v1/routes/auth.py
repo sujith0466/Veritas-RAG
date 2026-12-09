@@ -166,7 +166,7 @@ async def login(
         httponly=True,
         secure=settings.security.cookie_secure,
         samesite="strict",
-        path="/api/v1/auth/refresh"
+        path="/api/v1/auth"
     )
 
     return SuccessResponse(
@@ -179,6 +179,7 @@ async def login(
     "/logout",
     response_model=SuccessResponse[dict],
     summary="Logout user",
+    dependencies=[Depends(RateLimit("logout", 20, 60))],
 )
 async def logout(
     request: Request,
@@ -218,7 +219,7 @@ async def logout(
             await redis.delete(f"auth:demo_session:user:{user.id}:simulated_role")
             await redis.delete(f"auth:demo_session:user:{user.id}:simulated_workspace_id")
 
-    response.delete_cookie("refresh_token", path="/api/v1/auth/refresh")
+    response.delete_cookie("refresh_token", path="/api/v1/auth")
 
     return SuccessResponse(
         success=True,
@@ -461,7 +462,7 @@ async def change_password(
         httponly=True,
         secure=settings.security.cookie_secure,
         samesite="strict",
-        path="/api/v1/auth/refresh",
+        path="/api/v1/auth",
     )
 
     return SuccessResponse(
@@ -567,7 +568,7 @@ async def complete_change_password(
         httponly=True,
         secure=settings.security.cookie_secure,
         samesite="strict",
-        path="/api/v1/auth/refresh",
+        path="/api/v1/auth",
     )
 
     return SuccessResponse(
@@ -646,6 +647,7 @@ async def get_status(
     "/refresh",
     response_model=SuccessResponse[LoginResponse],
     summary="Rotate refresh token",
+    dependencies=[Depends(RateLimit("refresh", 30, 300))],
 )
 async def refresh_token(
     request: Request,
@@ -676,7 +678,7 @@ async def refresh_token(
         httponly=True,
         secure=settings.security.cookie_secure,
         samesite="strict",
-        path="/api/v1/auth/refresh"
+        path="/api/v1/auth"
     )
 
     return SuccessResponse(
@@ -925,6 +927,7 @@ def _get_validated_frontend_url() -> str:
     response_model=JoinIntentCreateResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Record pre-authentication join intent",
+    dependencies=[Depends(RateLimit("join-intent", 10, 300))],
 )
 async def create_join_intent(
     payload: JoinIntentCreateRequest,
@@ -965,6 +968,7 @@ async def create_join_intent(
     response_model=JoinIntentPreviewResponse,
     status_code=status.HTTP_200_OK,
     summary="Resolve safe pre-auth join intent preview",
+    dependencies=[Depends(RateLimit("join-intent", 30, 300))],
 )
 async def get_join_intent_preview(
     intent_id: str,
@@ -1055,6 +1059,7 @@ async def get_join_intent_preview(
 @router.get(
     "/sso/login/{provider}",
     summary="Initiate SSO login",
+    dependencies=[Depends(RateLimit("sso-login", 20, 300))],
 )
 async def sso_login(
     provider: str,
@@ -1078,6 +1083,7 @@ async def sso_login(
 @router.get(
     "/sso/callback/{provider}",
     summary="SSO Callback",
+    dependencies=[Depends(RateLimit("sso-callback", 20, 300))],
 )
 async def sso_callback(
     provider: str,
@@ -1126,7 +1132,7 @@ async def sso_callback(
             httponly=True,
             secure=settings.security.cookie_secure,
             samesite="strict",
-            path="/api/v1/auth/refresh"
+            path="/api/v1/auth"
         )
 
         return redirect_resp

@@ -34,6 +34,32 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import JSONResponse
 import structlog
 
+
+def _auth_error_response(
+    request: Request,
+    status_code: int,
+    error_code: str,
+    message: str,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    """Return canonical ErrorResponse envelope from authentication middleware."""
+    correlation_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
+    merged_headers = dict(headers) if headers else {}
+    merged_headers["X-Correlation-ID"] = correlation_id
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "success": False,
+            "error": {
+                "code": error_code,
+                "message": message,
+                "detail": {},
+                "request_id": correlation_id,
+            },
+        },
+        headers=merged_headers,
+    )
+
 from backend.core.auth.context import UserContext
 from backend.core.exceptions.auth import ExpiredTokenException, InvalidTokenException
 from backend.core.permissions.rbac import Role
@@ -99,27 +125,22 @@ class JWTAuthenticationMiddleware(BaseHTTPMiddleware):
                 )
 
             except ExpiredTokenException:
-                return JSONResponse(
-                    status_code=401,
-                    content={"success": False, "error": {"code": "EXPIRED_TOKEN", "message": "Authentication token has expired"}}
+                return _auth_error_response(
+                    request, 401, "AUTH_002", "Authentication token has expired"
                 )
             except InvalidTokenException as e:
-                return JSONResponse(
-                    status_code=401,
-                    content={"success": False, "error": {"code": "INVALID_TOKEN", "message": str(e)}}
-                )
+                return _auth_error_response(request, 401, "AUTH_001", str(e))
             except Exception as e:
                 if type(e).__name__ == "TokenStoreUnavailableError":
-                    return JSONResponse(
-                        status_code=503,
+                    return _auth_error_response(
+                        request,
+                        503,
+                        "SERVICE_UNAVAILABLE",
+                        "Authentication service temporarily unavailable",
                         headers={"Retry-After": "5"},
-                        content={"success": False, "error": {"code": "SERVICE_UNAVAILABLE", "message": str(e)}},
                     )
                 logger.error("Unexpected error during JWT validation", error=str(e))
-                return JSONResponse(
-                    status_code=401,
-                    content={"success": False, "error": {"code": "UNAUTHORIZED", "message": "Authentication failed"}}
-                )
+                return _auth_error_response(request, 401, "AUTH_001", "Authentication failed")
 
             return await call_next(request)
         finally:

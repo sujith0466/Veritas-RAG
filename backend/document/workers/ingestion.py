@@ -570,10 +570,18 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                 )
                 await session.commit()
 
-                # Publish event in process to trigger next pipeline stage
-                from backend.core.events.dispatcher import get_dispatcher
-                dispatcher = get_dispatcher()
-                await dispatcher.publish(proc_payload, await_delivery=True)
+                # Publish event in process to trigger next pipeline stage without corrupting committed COMPLETED state
+                try:
+                    from backend.core.events.dispatcher import get_dispatcher
+                    dispatcher = get_dispatcher()
+                    await dispatcher.publish(proc_payload, await_delivery=True)
+                except Exception as disp_err:
+                    logger.warning(
+                        "Post-completion event dispatch failed; job remains COMPLETED",
+                        document_id=str(doc.id),
+                        job_id=job_id,
+                        error=str(disp_err),
+                    )
 
                 try:
                     from backend.document.metrics.job_metrics import (
@@ -601,7 +609,10 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                 }
 
             except Exception as e:
-                await session.rollback()
+                try:
+                    await session.rollback()
+                except Exception:
+                    pass
                 code_str = (
                     e.code
                     if isinstance(e, DocumentDomainException)
@@ -613,88 +624,86 @@ async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any)
                     else get_error_severity(code_str)
                 )
 
-                # Load job within new session/transaction for error update
+                # Load job within a fresh isolated session/transaction for error update
                 job_uuid = uuid.UUID(job_id)
-                job = await job_repo.get_by_id(job_uuid, session)
-                if job:
-                    from backend.document.models.document import Document as _DocModel
-                    doc = await session.get(_DocModel, job.document_id)
+                async with session_factory() as err_session:
+                    job = await job_repo.get_by_id(job_uuid, err_session)
+                    if job:
+                        from backend.document.models.document import Document as _DocModel
+                        doc = await err_session.get(_DocModel, job.document_id)
 
-                    if (
-                        severity == ErrorSeverity.RECOVERABLE
-                        and job.retry_count < job.max_retries
-                    ):
-                        job.retry_count += 1
+                        if (
+                            severity == ErrorSeverity.RECOVERABLE
+                            and job.retry_count < job.max_retries
+                        ):
+                            job.retry_count += 1
+                            job.error_code = str(code_str)
+                            job.error_message = str(e)
+                            job.status = "RETRYING"
+                            await err_session.commit()
+
+                            # Trigger Celery exponential backoff retry with jitter
+                            import random
+
+                            countdown = int(2**job.retry_count) + random.randint(1, 5)
+                            logger.warning(
+                                "Recoverable error during ingestion; retrying",
+                                job_id=job_id,
+                                retry_count=job.retry_count,
+                                countdown=countdown,
+                                error=str(e),
+                            )
+                            raise task_instance.retry(exc=e, countdown=countdown) from e
+
+                        # Fatal or retries exhausted
+                        job.status = "FAILED"
                         job.error_code = str(code_str)
                         job.error_message = str(e)
-                        job.status = "RETRYING"
-                        await session.commit()
+                        job.completed_at = datetime.now(UTC)
 
-                        # Trigger Celery exponential backoff retry with jitter
-                        import random
+                        if doc:
+                            all_versions = await doc_repo.get_versions_by_document_id(doc.id, err_session)
+                            has_active = any(
+                                v.is_active_vector and v.id != job.version_id for v in all_versions
+                            )
+                            doc.status = DocumentStatus.READY if has_active else DocumentStatus.FAILED
 
-                        countdown = int(2**job.retry_count) + random.randint(1, 5)
-                        logger.warning(
-                            "Recoverable error during ingestion; retrying",
-                            job_id=job_id,
-                            retry_count=job.retry_count,
-                            countdown=countdown,
-                            error=str(e),
-                        )
-                        raise task_instance.retry(exc=e, countdown=countdown) from e
-
-                    # Fatal or retries exhausted
-                    job.status = "FAILED"
-                    job.error_code = str(code_str)
-                    job.error_message = str(e)
-                    job.completed_at = datetime.now(UTC)
-
-                    if doc:
-                        all_versions = await doc_repo.get_versions_by_document_id(doc.id, session)
-                        has_active = any(
-                            v.is_active_vector and v.id != job.version_id for v in all_versions
-                        )
-                        if has_active:
-                            doc.status = DocumentStatus.READY
-                        else:
-                            doc.status = DocumentStatus.FAILED
-
-                        fail_payload = create_domain_event(
-                            event_type=EVENT_DOCUMENT_FAILED,
-                            tenant_id=doc.tenant_id,
-                            document_id=doc.id,
-                            job_id=job.id,
-                            data={
-                                "error_code": str(code_str),
-                                "error_message": str(e),
-                                "severity": str(severity),
-                            },
-                        )
-                        await event_repo.append_event(
-                            DocumentEventLog(
+                            fail_payload = create_domain_event(
+                                event_type=EVENT_DOCUMENT_FAILED,
+                                tenant_id=doc.tenant_id,
                                 document_id=doc.id,
                                 job_id=job.id,
-                                event_type=EVENT_DOCUMENT_FAILED,
-                                payload=fail_payload.model_dump(mode="json"),
-                                triggered_by="celery_worker",
-                            ),
-                            session,
-                        )
-                    await session.commit()
+                                data={
+                                    "error_code": str(code_str),
+                                    "error_message": str(e),
+                                    "severity": str(severity),
+                                },
+                            )
+                            await event_repo.append_event(
+                                DocumentEventLog(
+                                    document_id=doc.id,
+                                    job_id=job.id,
+                                    event_type=EVENT_DOCUMENT_FAILED,
+                                    payload=fail_payload.model_dump(mode="json"),
+                                    triggered_by="celery_worker",
+                                ),
+                                err_session,
+                            )
+                        await err_session.commit()
 
-                logger.error(
-                    "Document ingestion job failed permanently",
-                    job_id=job_id,
-                    error_code=str(code_str),
-                    error=str(e),
-                )
-                try:
-                    from backend.document.metrics.job_metrics import JOB_FAILED_TOTAL
+                    logger.error(
+                        "Document ingestion job failed permanently",
+                        job_id=job_id,
+                        error_code=str(code_str),
+                        error=str(e),
+                    )
+                    try:
+                        from backend.document.metrics.job_metrics import JOB_FAILED_TOTAL
 
-                    JOB_FAILED_TOTAL.labels(step="ingestion", error_code=str(code_str)).inc()
-                except Exception:
-                    pass
-                return {"status": "failed", "error_code": str(code_str), "message": str(e)}
+                        JOB_FAILED_TOTAL.labels(step="ingestion", error_code=str(code_str)).inc()
+                    except Exception:
+                        pass
+                    return {"status": "failed", "error_code": str(code_str), "message": str(e)}
     finally:
         if rls_token is not None:
             try:

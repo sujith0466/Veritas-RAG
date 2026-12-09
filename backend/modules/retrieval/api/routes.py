@@ -108,6 +108,7 @@ async def execute_search(
     response_model=SuccessResponse[SearchSandboxResponseDTO],
     status_code=status.HTTP_200_OK,
     summary="Execute multi-stage comparative search for developers/sandbox UI",
+    dependencies=[Depends(RateLimit("retrieval_sandbox", 30, 60, domain="retrieval"))],
 )
 async def execute_sandbox(
     request_dto: SearchRequestDTO,

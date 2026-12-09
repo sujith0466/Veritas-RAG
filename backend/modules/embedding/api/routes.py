@@ -13,6 +13,7 @@ import structlog
 from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import require_role
+from backend.core.dependencies.rate_limit import RateLimit
 from backend.core.dependencies.database import get_db
 from backend.core.dependencies.workspace import authorize_tenant_workspace_access
 from backend.core.permissions.rbac import Role
@@ -47,6 +48,7 @@ def _build_metadata(request: Request) -> ResponseMetadata:
     response_model=SuccessResponse[EmbeddingJobDTO],
     status_code=status.HTTP_202_ACCEPTED,
     summary="Initiate asynchronous batch embedding job",
+    dependencies=[Depends(RateLimit("embeddings_jobs", 20, 60, domain="documents"))],
 )
 async def create_embedding_job(
     request_dto: EmbeddingProcessRequestDTO,

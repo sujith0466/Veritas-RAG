@@ -12,6 +12,8 @@ import uuid
 from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError, SQLAlchemyError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 import structlog
 
@@ -27,9 +29,12 @@ def _error_response(
     error_code: str,
     message: str,
     detail: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """Build a standardised error response payload."""
     correlation_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
+    merged_headers = dict(headers) if headers else {}
+    merged_headers["X-Correlation-ID"] = correlation_id
     return JSONResponse(
         status_code=status_code,
         content={
@@ -41,7 +46,7 @@ def _error_response(
                 "request_id": correlation_id,
             },
         },
-        headers={"X-Correlation-ID": correlation_id},
+        headers=merged_headers,
     )
 
 
@@ -130,6 +135,36 @@ async def http_exception_handler(
         status_code=exc.status_code,
         error_code=error_code,
         message=exc.detail if isinstance(exc.detail, str) else str(exc.detail),
+        headers=getattr(exc, "headers", None),
+    )
+
+
+async def sqlalchemy_exception_handler(
+    request: Request, exc: SQLAlchemyError
+) -> JSONResponse:
+    """Handle unmapped SQLAlchemy database failures safely without leaking SQL/DSN details."""
+    logger.exception(
+        "Database error",
+        path=request.url.path,
+        method=request.method,
+        exc_type=type(exc).__name__,
+    )
+    is_transient = isinstance(
+        exc, (OperationalError, SQLAlchemyTimeoutError, InterfaceError)
+    ) or (isinstance(exc, DBAPIError) and exc.connection_invalidated)
+    if is_transient:
+        return _error_response(
+            request=request,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            error_code="DB_001",
+            message="Database service temporarily unavailable",
+            headers={"Retry-After": "5"},
+        )
+    return _error_response(
+        request=request,
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        error_code="DB_002",
+        message="A database error occurred",
     )
 
 
@@ -169,5 +204,6 @@ def get_exception_handlers() -> list[
         (RAGuardException, raguard_exception_handler),
         (RequestValidationError, validation_exception_handler),
         (StarletteHTTPException, http_exception_handler),
+        (SQLAlchemyError, sqlalchemy_exception_handler),
         (Exception, unhandled_exception_handler),
     ]

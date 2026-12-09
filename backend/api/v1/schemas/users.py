@@ -118,6 +118,12 @@ class UserResponse(BaseModel):
     theme_preference: str = "system"
     version: int = 1
 
+    @field_validator("avatar_url", mode="before")
+    @classmethod
+    def sign_internal_avatar_url(cls, v: Any) -> str | None:
+        from backend.core.auth.avatar_urls import sign_avatar_url
+        return sign_avatar_url(v)
+
     @field_validator("timezone", mode="before")
     @classmethod
     def default_timezone_if_none(cls, v: Any) -> str:

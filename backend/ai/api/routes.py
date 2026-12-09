@@ -16,6 +16,7 @@ from backend.api.v1.schemas.common import ResponseMetadata, SuccessResponse
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import get_current_user, require_platform_admin, require_workspace
 from backend.core.dependencies.quota import enforce_workspace_quota
+from backend.core.dependencies.rate_limit import RateLimit
 from backend.core.permissions.rbac import Role
 
 router = APIRouter(prefix="/ai", tags=["AI Platform Wrapper"])
@@ -24,7 +25,10 @@ def _build_metadata(request: Request) -> ResponseMetadata:
     req_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
     return ResponseMetadata(request_id=req_id)
 
-@router.post("/stream")
+@router.post(
+    "/stream",
+    dependencies=[Depends(RateLimit("ai_stream", 30, 60, domain="chat"))],
+)
 async def stream_ai_request(
     dto: AIWrapperRequest,
     request: Request,
@@ -113,7 +117,11 @@ async def stream_ai_request(
         }
     )
 
-@router.post("/generate", response_model=SuccessResponse[AIWrapperResponse])
+@router.post(
+    "/generate",
+    response_model=SuccessResponse[AIWrapperResponse],
+    dependencies=[Depends(RateLimit("ai_generate", 30, 60, domain="chat"))],
+)
 async def generate_ai_request(
     dto: AIWrapperRequest,
     request: Request,

@@ -9,9 +9,13 @@ from contextlib import asynccontextmanager
 import uuid
 
 import structlog
+from redis.exceptions import RedisError
 
 from backend.cache.client import get_redis_client
-from backend.core.exceptions.infrastructure import InfrastructureException
+from backend.core.exceptions.infrastructure import (
+    CacheConnectionException,
+    InfrastructureException,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -66,6 +70,10 @@ async def acquire_lock(
             raise LockAcquisitionError(f"Failed to acquire lock '{lock_name}' within {acquire_timeout}s.")
 
         yield lock_token
+
+    except RedisError as exc:
+        logger.error("Redis unavailable while acquiring distributed lock", lock_key=lock_key, error=type(exc).__name__)
+        raise CacheConnectionException(f"Redis unavailable acquiring lock '{lock_name}'") from exc
 
     finally:
         if acquired:

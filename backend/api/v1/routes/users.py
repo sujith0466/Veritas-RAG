@@ -182,7 +182,7 @@ async def upload_avatar(
             # Extract object key (e.g. avatars/123/img.jpg) from URL
             parts = user.avatar_url.split("/avatars/")
             if len(parts) == 2:
-                old_key = "avatars/" + parts[1]
+                old_key = "avatars/" + parts[1].split("?", 1)[0]
                 await storage.delete_object(old_key)
         except Exception:
             pass

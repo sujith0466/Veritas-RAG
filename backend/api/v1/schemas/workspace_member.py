@@ -87,6 +87,14 @@ class WorkspaceMemberUserData(BaseModel):
     avatar_url: str | None = None
     is_active: bool = True
 
+    from pydantic import field_validator as _fv
+
+    @_fv("avatar_url", mode="before")
+    @classmethod
+    def sign_internal_avatar_url(cls, v: str | None) -> str | None:
+        from backend.core.auth.avatar_urls import sign_avatar_url
+        return sign_avatar_url(v)
+
 
 class WorkspaceMemberData(BaseModel):
     """Sanitized DTO for workspace member entity."""

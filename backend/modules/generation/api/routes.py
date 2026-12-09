@@ -10,6 +10,7 @@ import structlog
 
 from backend.core.auth.context import UserContext
 from backend.core.dependencies.auth import get_current_user
+from backend.core.dependencies.rate_limit import RateLimit
 from backend.core.dependencies.database import get_db
 from backend.core.dependencies.workspace import get_workspace_member_or_raise
 from backend.modules.analytics.services.pricing import ModelPricingService
@@ -166,6 +167,7 @@ async def _enforce_generation_quota(
     "/generate/grounded",
     response_model=GroundedAnswerDTO,
     summary="Generate grounded answer with citations",
+    dependencies=[Depends(RateLimit("generation_grounded", 30, 60, domain="chat"))],
 )
 async def generate_grounded(
     request: GenerationRequestDTO,
@@ -228,7 +230,11 @@ async def generate_grounded(
     return answer
 
 
-@router.post("/generate/stream", summary="Stream grounded answer via SSE")
+@router.post(
+    "/generate/stream",
+    summary="Stream grounded answer via SSE",
+    dependencies=[Depends(RateLimit("generation_stream", 30, 60, domain="chat"))],
+)
 async def generate_stream(
     request: GenerationRequestDTOv2,
     current_user: UserContext = Depends(get_current_user),

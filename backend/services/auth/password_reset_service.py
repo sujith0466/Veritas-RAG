@@ -317,6 +317,15 @@ class PasswordResetService:
     ) -> None:
         """Atomically enforce per-entity cooldown and sliding velocity window in Redis."""
         if not self.redis:
+            from backend.core.config import get_settings
+
+            if get_settings().app.is_production_like:
+                logger.error("Redis client unavailable during recovery rate limiting in production/staging")
+                raise HTTPException(
+                    status_code=503,
+                    detail="Verification service temporarily unavailable. Please try again shortly.",
+                    headers={"Retry-After": "30"},
+                )
             return
         from redis.exceptions import RedisError
 
@@ -335,9 +344,17 @@ class PasswordResetService:
             if not allowed:
                 if reason_code == 1:
                     logger.warning("Rate limit cooldown active", **log_context)
-                    raise HTTPException(status_code=429, detail=cooldown_detail)
+                    raise HTTPException(
+                        status_code=429,
+                        detail=cooldown_detail,
+                        headers={"Retry-After": str(cooldown_seconds)},
+                    )
                 logger.warning("Rate limit velocity exceeded", **log_context)
-                raise HTTPException(status_code=429, detail=velocity_detail)
+                raise HTTPException(
+                    status_code=429,
+                    detail=velocity_detail,
+                    headers={"Retry-After": str(window_seconds)},
+                )
         except HTTPException:
             raise
         except RedisError as exc:
