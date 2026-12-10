@@ -11,6 +11,8 @@ Task queues (reserved for future milestones):
 - ai              : LLM calls that benefit from dedicated worker pools
 """
 
+import os
+
 from celery import Celery
 
 from backend.core.config import get_settings
@@ -68,8 +70,9 @@ def create_celery_app() -> Celery:
         # Rate limiting (unset globally to avoid throttling internal pipeline stages)
         task_default_rate_limit=None,
         task_default_queue="default",
-        # Worker performance and limits (PERF-003)
+        # Worker performance and limits (PERF-003 / SCALE-006)
         worker_prefetch_multiplier=1,
+        worker_max_tasks_per_child=int(os.getenv("CELERY_MAX_TASKS_PER_CHILD", "100")),
         task_soft_time_limit=300,
         task_time_limit=360,
         task_routes={

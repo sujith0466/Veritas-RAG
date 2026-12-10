@@ -200,6 +200,7 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -252,6 +253,7 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -308,6 +310,7 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -373,8 +376,10 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
         mock_emb_result = MagicMock()
         mock_emb_result.scalar_one_or_none.return_value = emb_job
+        mock_emb_result.scalars.return_value.all.return_value = [emb_job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -430,6 +435,7 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -510,8 +516,10 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
         mock_emb_result = MagicMock()
         mock_emb_result.scalar_one_or_none.return_value = emb_job
+        mock_emb_result.scalars.return_value.all.return_value = [emb_job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -570,8 +578,10 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
         mock_emb_result = MagicMock()
         mock_emb_result.scalar_one_or_none.return_value = None  # No EmbeddingJob found
+        mock_emb_result.scalars.return_value.all.return_value = []
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -630,6 +640,7 @@ class TestArch005PipelineWatchdog:
         mock_doc_result.scalars.return_value.all.return_value = [doc]
         mock_job_result = MagicMock()
         mock_job_result.scalar_one_or_none.return_value = job
+        mock_job_result.scalars.return_value.all.return_value = [job]
 
         def mock_execute_side_effect(stmt):
             sql = str(stmt).lower()
@@ -694,7 +705,7 @@ class TestPerf002DbHealthEngineReuse:
         mock_engine.connect.return_value.__aenter__.return_value = mock_conn
 
         with patch("backend.database.engine.get_settings", return_value=mock_settings), \
-             patch("backend.database.engine.get_engine", return_value=mock_engine), \
+             patch("backend.database.engine.get_engine", return_value=mock_engine) as mock_get_engine, \
              patch("backend.database.engine.get_raw_engine", return_value=mock_engine) as mock_get_raw, \
              patch("backend.database.engine.create_async_engine") as mock_create_engine:
             res1 = await check_db_health()
@@ -702,7 +713,8 @@ class TestPerf002DbHealthEngineReuse:
 
             assert res1 is True
             assert res2 is True
-            assert mock_get_raw.call_count == 2
+            assert mock_get_engine.call_count == 2
+            assert mock_get_raw.call_count == 0
             # Crucial: create_async_engine must NOT be called directly inside check_db_health
             assert mock_create_engine.call_count == 0
 

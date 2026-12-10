@@ -194,12 +194,16 @@ class VectorStorageService:
             doc_created_at = datetime.now(UTC).isoformat()
 
         try:
+            from backend.core.config import get_settings as _get_settings
+
+            _qdrant_cfg = getattr(getattr(self, "settings", None), "qdrant", None) or _get_settings().qdrant
             # 4. Ensure collection exists with exact HNSW & INT8 scalar quantization (`ADR-M3-002`)
             col_config = CollectionConfigDTO(
                 collection_name=target_col,
                 dimension=dimension,
                 distance_metric="Cosine",
                 on_disk_payload=True,
+                vectors_on_disk=bool(getattr(_qdrant_cfg, "vectors_on_disk", False)),
                 scalar_quantization=True,
             )
             await self.provider.ensure_collection(col_config)

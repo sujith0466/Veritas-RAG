@@ -98,10 +98,10 @@ class KnowledgeBaseService:
     ) -> tuple[list[DocumentKnowledgeStatusDTO], int]:
 
         base_stmt = select(Document, DocumentVersion).join(
-            DocumentVersion, Document.active_version_id == DocumentVersion.id
+            DocumentVersion, Document.latest_version_id == DocumentVersion.id
         ).where(
             Document.tenant_id == workspace_id,
-            not Document.is_deleted
+            Document.is_deleted.is_(False),
         )
 
         count_stmt = select(func.count()).select_from(base_stmt.subquery())
@@ -110,15 +110,22 @@ class KnowledgeBaseService:
 
         docs_stmt = base_stmt.limit(limit).offset(offset)
         docs_res = await self.session.execute(docs_stmt)
+        rows = docs_res.all()
+
+        chunk_counts: dict[UUID, int] = {}
+        if rows:
+            version_ids = [ver.id for _, ver in rows]
+            counts_stmt = (
+                select(DocumentChunk.document_version_id, func.count(DocumentChunk.id))
+                .where(DocumentChunk.document_version_id.in_(version_ids))
+                .group_by(DocumentChunk.document_version_id)
+            )
+            counts_res = await self.session.execute(counts_stmt)
+            chunk_counts = {vid: int(cnt or 0) for vid, cnt in counts_res.all()}
 
         dtos = []
-        for doc, ver in docs_res.all():
-            # Get chunk count
-            chunk_stmt = select(func.count(DocumentChunk.id)).where(
-                DocumentChunk.document_version_id == ver.id
-            )
-            c_res = await self.session.execute(chunk_stmt)
-            chunk_count = c_res.scalar() or 0
+        for doc, ver in rows:
+            chunk_count = chunk_counts.get(ver.id, 0)
 
             # Get user metadata for staleness
             user_meta = doc.user_metadata or {}

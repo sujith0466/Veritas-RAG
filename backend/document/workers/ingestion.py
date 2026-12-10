@@ -65,9 +65,14 @@ def process_document_job(self: Any, job_id: str) -> dict[str, Any]:
 
 async def _async_process_job(task_instance: Any, job_id: str) -> dict[str, Any]:
     """Async wrapper that delegates to _do_process_job."""
+    from backend.cache.client import disconnect_redis_pool
     from backend.database.engine import get_session_factory
+
     session_factory = get_session_factory()
-    return await _do_process_job(task_instance, job_id, session_factory)
+    try:
+        return await _do_process_job(task_instance, job_id, session_factory)
+    finally:
+        await disconnect_redis_pool()
 
 
 async def _do_process_job(task_instance: Any, job_id: str, session_factory: Any) -> dict[str, Any]:

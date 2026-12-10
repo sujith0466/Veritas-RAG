@@ -84,25 +84,53 @@ async def sweep_stale_pipeline_documents(
         result = await session.execute(stmt)
         stuck_docs = list(result.scalars().all())
 
+        emb_jobs_by_key: dict[tuple[Any, Any], EmbeddingJob] = {}
+        proc_jobs_by_doc: dict[Any, ProcessingJob] = {}
+        if stuck_docs:
+            emb_doc_ids = [
+                d.id
+                for d in stuck_docs
+                if (d.status.value if hasattr(d.status, "value") else str(d.status))
+                == DocumentStatus.EMBEDDING.value
+            ]
+            if emb_doc_ids:
+                emb_batch_stmt = (
+                    select(EmbeddingJob)
+                    .where(
+                        EmbeddingJob.document_id.in_(emb_doc_ids),
+                        EmbeddingJob.is_deleted.is_(False),
+                    )
+                    .order_by(EmbeddingJob.created_at.desc())
+                )
+                for ej in (await session.execute(emb_batch_stmt)).scalars().all():
+                    key = (ej.document_id, ej.tenant_id)
+                    if key not in emb_jobs_by_key:
+                        emb_jobs_by_key[key] = ej
+
+            all_doc_ids = [d.id for d in stuck_docs]
+            proc_batch_stmt = (
+                select(ProcessingJob)
+                .where(
+                    ProcessingJob.document_id.in_(all_doc_ids),
+                    ProcessingJob.is_deleted.is_(False),
+                )
+                .order_by(ProcessingJob.created_at.desc())
+            )
+            for pj in (await session.execute(proc_batch_stmt)).scalars().all():
+                if pj.document_id not in proc_jobs_by_doc:
+                    proc_jobs_by_doc[pj.document_id] = pj
+
         for doc in stuck_docs:
             doc_id_str = str(doc.id)
             doc_status_val = doc.status.value if hasattr(doc.status, "value") else str(doc.status)
             version_id_str = str(doc.latest_version_id) if doc.latest_version_id else ""
 
             # Fetch active EmbeddingJob if in EMBEDDING stage
-            emb_job = None
-            if doc_status_val == DocumentStatus.EMBEDDING.value:
-                emb_stmt = (
-                    select(EmbeddingJob)
-                    .where(
-                        EmbeddingJob.document_id == doc.id,
-                        EmbeddingJob.tenant_id == doc.tenant_id,
-                        EmbeddingJob.is_deleted.is_(False),
-                    )
-                    .order_by(EmbeddingJob.created_at.desc())
-                    .limit(1)
-                )
-                emb_job = (await session.execute(emb_stmt)).scalar_one_or_none()
+            emb_job = (
+                emb_jobs_by_key.get((doc.id, doc.tenant_id))
+                if doc_status_val == DocumentStatus.EMBEDDING.value
+                else None
+            )
 
             # Check if active task lock exists in Redis
             if redis is not None:
@@ -129,17 +157,8 @@ async def sweep_stale_pipeline_documents(
                 except Exception as lock_check_err:
                     logger.warning("Error checking worker locks in Redis, proceeding with caution", document_id=doc_id_str, error=str(lock_check_err))
 
-            # Fetch active ProcessingJob
-            job_stmt = (
-                select(ProcessingJob)
-                .where(
-                    ProcessingJob.document_id == doc.id,
-                    ProcessingJob.is_deleted.is_(False),
-                )
-                .order_by(ProcessingJob.created_at.desc())
-                .limit(1)
-            )
-            job = (await session.execute(job_stmt)).scalar_one_or_none()
+            # Lookup pre-fetched active ProcessingJob
+            job = proc_jobs_by_doc.get(doc.id)
 
             can_retry = job is not None and (job.retry_count or 0) < (job.max_retries or 3)
 

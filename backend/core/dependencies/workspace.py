@@ -44,7 +44,12 @@ async def get_workspace_member_or_raise(
         )
 
     repo = WorkspaceMemberRepository(session)
-    member = await repo.get_membership(workspace_id=workspace_id, user_id=current_user.id, include_suspended=False)
+    member = await repo.get_membership(
+        workspace_id=workspace_id,
+        user_id=current_user.id,
+        include_suspended=False,
+        include_relations=False,
+    )
     if not member or member.status != MemberStatus.ACTIVE.value:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

@@ -74,8 +74,8 @@ def get_engine() -> AsyncEngine:
 
     if "asyncpg" in url:
         connect_args: dict[str, Any] = {
-            "timeout": settings.connect_timeout,
-            "command_timeout": settings.command_timeout,
+            "timeout": getattr(settings, "connect_timeout", 10),
+            "command_timeout": getattr(settings, "command_timeout", 30),
         }
         if settings.use_pgbouncer:
             connect_args["statement_cache_size"] = 0
@@ -222,25 +222,16 @@ def get_raw_engine() -> AsyncEngine:
 
 
 async def check_db_health() -> bool:
-    """Check database connectivity by executing SELECT 1.
+    """Check database connectivity by executing SELECT 1 through the configured route.
 
-    If PgBouncer is enabled, this checks both the PgBouncer route and the raw PostgreSQL route (if configured differently).
+    When PgBouncer is enabled, executing SELECT 1 via `get_engine()` verifies both
+    PgBouncer and PostgreSQL backend connectivity without holding a direct raw pool
+    per API worker process.
     """
-    settings = get_settings().database
-
     try:
-        # Check standard configured engine (could be PgBouncer or Postgres)
         engine = get_engine()
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
-
-        # If PgBouncer is in use, verify raw Postgres as well to ensure the backend DB is up
-        # PERF-002: Reuse singleton raw engine rather than creating and disposing per probe
-        if settings.use_pgbouncer and settings.url:
-            raw_engine = get_raw_engine()
-            async with raw_engine.connect() as conn:
-                await conn.execute(text("SELECT 1"))
-
         return True
     except Exception as exc:
         logger.warning("Database health check failed", error=str(exc))

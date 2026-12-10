@@ -212,13 +212,16 @@ class YaraXScanner(VirusScanner):
             )
         return True
 
+    def _scan_stream_sync(self, stream: BinaryIO, filename: str) -> bool:
+        data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
+        return self._scan_bytes_sync(data, filename)
+
     async def scan(self, stream: BinaryIO, filename: str) -> bool:
         original_pos = stream.tell()
         try:
-            data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
             loop = asyncio.get_running_loop()
             return await asyncio.wait_for(
-                loop.run_in_executor(_get_scan_executor(), self._scan_bytes_sync, data, filename),
+                loop.run_in_executor(_get_scan_executor(), self._scan_stream_sync, stream, filename),
                 timeout=self.scan_timeout,
             )
         except DocumentDomainException:
@@ -374,17 +377,20 @@ class OfficeDocumentAnalyzer(VirusScanner):
 
         return True
 
+    def _inspect_stream_sync(self, stream: BinaryIO, filename: str) -> bool:
+        stream.seek(0)
+        head = stream.read(16)
+        if not self._is_office_candidate(filename, head):
+            return True
+        data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
+        return self._inspect_sync(data, filename)
+
     async def scan(self, stream: BinaryIO, filename: str) -> bool:
         original_pos = stream.tell()
         try:
-            stream.seek(0)
-            head = stream.read(16)
-            if not self._is_office_candidate(filename, head):
-                return True
-            data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
             loop = asyncio.get_running_loop()
             return await asyncio.wait_for(
-                loop.run_in_executor(_get_scan_executor(), self._inspect_sync, data, filename),
+                loop.run_in_executor(_get_scan_executor(), self._inspect_stream_sync, stream, filename),
                 timeout=self.scan_timeout,
             )
         except DocumentDomainException:
@@ -506,17 +512,20 @@ class PdfSecurityAnalyzer(VirusScanner):
 
         return True
 
+    def _inspect_stream_sync(self, stream: BinaryIO, filename: str) -> bool:
+        stream.seek(0)
+        head = stream.read(16)
+        if not self._is_pdf_candidate(filename, head):
+            return True
+        data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
+        return self._inspect_sync(data, filename)
+
     async def scan(self, stream: BinaryIO, filename: str) -> bool:
         original_pos = stream.tell()
         try:
-            stream.seek(0)
-            head = stream.read(16)
-            if not self._is_pdf_candidate(filename, head):
-                return True
-            data = _read_bounded_bytes(stream, max_scan_bytes=self.max_scan_bytes)
             loop = asyncio.get_running_loop()
             return await asyncio.wait_for(
-                loop.run_in_executor(_get_scan_executor(), self._inspect_sync, data, filename),
+                loop.run_in_executor(_get_scan_executor(), self._inspect_stream_sync, stream, filename),
                 timeout=self.scan_timeout,
             )
         except DocumentDomainException:
@@ -682,23 +691,27 @@ class CompositeDocumentScanner(VirusScanner):
             if include_clamav or clamav_scanner is not None:
                 self.scanners.append(clamav_scanner or _build_clamav_scanner(max_scan_bytes=max_scan_bytes))
 
+    def _check_max_size_sync(self, stream: BinaryIO, filename: str) -> None:
+        stream.seek(0)
+        total = 0
+        while True:
+            chunk = stream.read(_DEFAULT_CHUNK_SIZE)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > self.max_scan_bytes:
+                raise DocumentDomainException(
+                    code=DocumentErrorCode.VAL_001,
+                    message="File exceeds maximum allowed malware scan size.",
+                    detail={"filename": filename, "scanner": "CompositeDocumentScanner"},
+                )
+
     async def scan(self, stream: BinaryIO, filename: str) -> bool:
         original_pos = stream.tell()
         try:
-            # Fail fast on size cap before invoking component scanners
-            stream.seek(0)
-            total = 0
-            while True:
-                chunk = stream.read(_DEFAULT_CHUNK_SIZE)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > self.max_scan_bytes:
-                    raise DocumentDomainException(
-                        code=DocumentErrorCode.VAL_001,
-                        message="File exceeds maximum allowed malware scan size.",
-                        detail={"filename": filename, "scanner": "CompositeDocumentScanner"},
-                    )
+            # Fail fast on size cap in bounded executor before invoking component scanners
+            loop = asyncio.get_running_loop()
+            await loop.run_in_executor(_get_scan_executor(), self._check_max_size_sync, stream, filename)
 
             for scanner in self.scanners:
                 stream.seek(0)

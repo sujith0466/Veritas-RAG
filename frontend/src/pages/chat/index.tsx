@@ -981,11 +981,13 @@ export function AIChatPage() {
   const [isIndexing, setIsIndexing] = useState(false)
 
   useEffect(() => {
-    // Check indexing status every 5 seconds if we are indexing, or just once on load
+    let cancelled = false
     const checkStatus = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return
       try {
         const { documentService } = await import('@/services/documentService')
         const docs = await documentService.listDocuments(1, 100)
+        if (cancelled) return
         const processing = docs.items.some(d => d.status === 'processing' || d.status === 'pending')
         setIsIndexing(processing)
       } catch (e) {
@@ -993,9 +995,39 @@ export function AIChatPage() {
       }
     }
     checkStatus()
-    const interval = setInterval(checkStatus, 5000)
-    return () => clearInterval(interval)
+
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        checkStatus()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!isIndexing) return
+    let cancelled = false
+    const interval = setInterval(async () => {
+      if (typeof document !== 'undefined' && document.hidden) return
+      try {
+        const { documentService } = await import('@/services/documentService')
+        const docs = await documentService.listDocuments(1, 100)
+        if (cancelled) return
+        const processing = docs.items.some(d => d.status === 'processing' || d.status === 'pending')
+        setIsIndexing(processing)
+      } catch (e) {
+        console.error(e)
+      }
+    }, 5000)
+    return () => {
+      cancelled = true
+      clearInterval(interval)
+    }
+  }, [isIndexing])
 
   const handleSubmit = async (eOrQuery?: React.FormEvent | string) => {
     if (eOrQuery && typeof eOrQuery === 'object' && 'preventDefault' in eOrQuery) {

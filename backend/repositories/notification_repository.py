@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from typing import Sequence
 import uuid
 
-from sqlalchemy import and_, func, or_, select, update
+from sqlalchemy import and_, func, or_, select, union_all, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.entities.notification import Notification
@@ -16,6 +16,23 @@ class NotificationRepository(BaseRepository[Notification]):
 
     def __init__(self, session: AsyncSession) -> None:
         super().__init__(session, Notification)
+
+    @staticmethod
+    def _build_isolation_branches(tenant_id: uuid.UUID | None, user_id: uuid.UUID) -> list:
+        """Build mutually exclusive tenant/user predicates so UNION ALL can use index scans."""
+        nil_uuid = uuid.UUID("00000000-0000-0000-0000-000000000000")
+        if not tenant_id or tenant_id == nil_uuid:
+            return [
+                and_(
+                    Notification.user_id == user_id,
+                    Notification.tenant_id.is_(None),
+                )
+            ]
+        return [
+            and_(Notification.tenant_id == tenant_id, Notification.user_id == user_id),
+            and_(Notification.tenant_id == tenant_id, Notification.user_id.is_(None)),
+            and_(Notification.tenant_id.is_(None), Notification.user_id == user_id),
+        ]
 
     @staticmethod
     def _build_isolation_filter(tenant_id: uuid.UUID | None, user_id: uuid.UUID):
@@ -76,28 +93,55 @@ class NotificationRepository(BaseRepository[Notification]):
         page_size: int = 20,
     ) -> tuple[Sequence[Notification], int]:
         """Fetch paginated notifications with tenant and user isolation."""
-        base_filters = [
-            Notification.is_deleted.is_(False),
-            self._build_isolation_filter(tenant_id, user_id),
-        ]
-
+        common_filters = [Notification.is_deleted.is_(False)]
         if category:
-            base_filters.append(Notification.category == category.upper())
+            common_filters.append(Notification.category == category.upper())
         if unread_only:
-            base_filters.append(Notification.is_read.is_(False))
+            common_filters.append(Notification.is_read.is_(False))
 
-        # Total count query
-        count_stmt = select(func.count(Notification.id)).where(*base_filters)
-        total_count = (await self.session.execute(count_stmt)).scalar() or 0
-
-        # Items query
+        branches = self._build_isolation_branches(tenant_id, user_id)
         offset = max(0, (page - 1) * page_size)
-        items_stmt = (
-            select(Notification)
-            .where(*base_filters)
-            .order_by(Notification.created_at.desc())
+
+        if len(branches) == 1:
+            base_filters = [*common_filters, branches[0]]
+            count_stmt = select(func.count(Notification.id)).where(*base_filters)
+            total_count = (await self.session.execute(count_stmt)).scalar() or 0
+            items_stmt = (
+                select(Notification)
+                .where(*base_filters)
+                .order_by(Notification.created_at.desc())
+                .offset(offset)
+                .limit(page_size)
+            )
+            result = await self.session.execute(items_stmt)
+            return result.scalars().all(), total_count
+
+        # PR07-005: UNION ALL of mutually exclusive branches avoids Seq Scan OR filters
+        union_q = union_all(
+            *[
+                select(Notification.id.label("id"), Notification.created_at.label("created_at")).where(
+                    *common_filters, branch
+                )
+                for branch in branches
+            ]
+        ).subquery()
+
+        count_stmt = select(func.count()).select_from(union_q)
+        total_count = (await self.session.execute(count_stmt)).scalar() or 0
+        if total_count == 0:
+            return [], 0
+
+        paged_ids_subq = (
+            select(union_q.c.id)
+            .order_by(union_q.c.created_at.desc())
             .offset(offset)
             .limit(page_size)
+            .subquery()
+        )
+        items_stmt = (
+            select(Notification)
+            .where(Notification.id.in_(select(paged_ids_subq.c.id)))
+            .order_by(Notification.created_at.desc())
         )
         result = await self.session.execute(items_stmt)
         items = result.scalars().all()
@@ -110,11 +154,20 @@ class NotificationRepository(BaseRepository[Notification]):
         user_id: uuid.UUID,
     ) -> int:
         """Return the total count of unread active notifications."""
-        stmt = select(func.count(Notification.id)).where(
+        branches = self._build_isolation_branches(tenant_id, user_id)
+        common_filters = [
             Notification.is_deleted.is_(False),
             Notification.is_read.is_(False),
-            self._build_isolation_filter(tenant_id, user_id),
-        )
+        ]
+        if len(branches) == 1:
+            stmt = select(func.count(Notification.id)).where(*common_filters, branches[0])
+            count = (await self.session.execute(stmt)).scalar()
+            return count or 0
+
+        union_q = union_all(
+            *[select(Notification.id).where(*common_filters, branch) for branch in branches]
+        ).subquery()
+        stmt = select(func.count()).select_from(union_q)
         count = (await self.session.execute(stmt)).scalar()
         return count or 0
 

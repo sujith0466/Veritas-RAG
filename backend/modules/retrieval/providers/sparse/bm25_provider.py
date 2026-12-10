@@ -174,6 +174,7 @@ class _TenantBM25Index:
         self.inverted_index: dict[str, dict[UUID, int]] = {}
         self._total_doc_length: int = 0
         self.avgdl: float = 0.0
+        self._approx_bytes: int = 0
 
     def add_document(
         self,
@@ -203,6 +204,7 @@ class _TenantBM25Index:
         self.doc_term_counts[chunk_id] = counts
         self.doc_lengths[chunk_id] = length
         self._total_doc_length += length
+        self._approx_bytes += len(content.encode("utf-8", errors="ignore")) + (len(counts) * 64)
 
         for term, tf in counts.items():
             self.doc_term_freqs[term] = self.doc_term_freqs.get(term, 0) + 1
@@ -233,7 +235,10 @@ class _TenantBM25Index:
 
         removed_len = self.doc_lengths.pop(chunk_id, 0)
         self._total_doc_length = max(0, self._total_doc_length - removed_len)
-        self.documents.pop(chunk_id, None)
+        removed_doc = self.documents.pop(chunk_id, None)
+        if removed_doc:
+            removed_bytes = len(str(removed_doc.get("content", "")).encode("utf-8", errors="ignore")) + (len(counts) * 64)
+            self._approx_bytes = max(0, self._approx_bytes - removed_bytes)
         self._recompute_avgdl()
         return True
 
@@ -366,10 +371,12 @@ class BM25SparseSearchProvider(BaseSparseSearchProvider):
     def __init__(
         self,
         max_tenants: int = 500,
+        max_memory_bytes: int = 268_435_456,
         k1: float = 1.5,
         b: float = 0.75,
     ) -> None:
         self.max_tenants = max_tenants
+        self.max_memory_bytes = max(1, int(max_memory_bytes))
         self.k1 = k1
         self.b = b
         self._indices: OrderedDict[str, _TenantBM25Index] = OrderedDict()
@@ -407,7 +414,27 @@ class BM25SparseSearchProvider(BaseSparseSearchProvider):
 
         idx = _TenantBM25Index(k1=self.k1, b=self.b)
         self._indices[tenant_id] = idx
+        self._enforce_memory_budget(keep_tenant_id=tenant_id)
         return idx
+
+    def total_memory_bytes(self) -> int:
+        return sum(idx._approx_bytes for idx in self._indices.values())
+
+    def _enforce_memory_budget(self, keep_tenant_id: str | None = None) -> None:
+        """Evict oldest LRU tenant indices if total estimated RAM exceeds max_memory_bytes."""
+        while len(self._indices) > 1 and self.total_memory_bytes() > self.max_memory_bytes:
+            oldest_key = next(iter(self._indices))
+            if oldest_key == keep_tenant_id and len(self._indices) == 1:
+                break
+            if oldest_key == keep_tenant_id:
+                self._indices.move_to_end(oldest_key)
+                continue
+            evicted_tenant, _ = self._indices.popitem(last=False)
+            logger.info(
+                "Evicted LRU tenant sparse index due to memory budget",
+                evicted_tenant=evicted_tenant,
+                max_memory_bytes=self.max_memory_bytes,
+            )
 
     async def index_chunks(
         self, tenant_id: str, chunks: list["DocumentChunk"], version: int = 0
@@ -466,6 +493,7 @@ class BM25SparseSearchProvider(BaseSparseSearchProvider):
             )
             indexed_count += 1
 
+        self._enforce_memory_budget(keep_tenant_id=tenant_id)
         logger.debug(
             "Indexed chunks into BM25 sparse index",
             tenant_id=tenant_id,

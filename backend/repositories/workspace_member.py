@@ -43,6 +43,7 @@ class WorkspaceMemberRepository(BaseRepository[WorkspaceMember]):
         user_id: uuid.UUID,
         include_suspended: bool = False,
         include_deleted: bool = False,
+        include_relations: bool = True,
     ) -> WorkspaceMember | None:
         """Fetch a user's membership in a specific workspace."""
         conditions = [
@@ -54,13 +55,14 @@ class WorkspaceMemberRepository(BaseRepository[WorkspaceMember]):
         if not include_suspended:
             conditions.append(self.model_class.status == MemberStatus.ACTIVE.value)
 
-        stmt = (
-            select(self.model_class)
-            .options(
+        stmt = select(self.model_class)
+        if include_relations:
+            stmt = stmt.options(
                 selectinload(self.model_class.user),
                 selectinload(self.model_class.invited_by),
             )
-            .where(*conditions)
+        stmt = (
+            stmt.where(*conditions)
             .order_by(self.model_class.is_deleted.asc(), self.model_class.created_at.desc())
         )
         result = await self.session.execute(stmt)

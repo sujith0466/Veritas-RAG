@@ -143,6 +143,21 @@ class WorkspaceProvisioningGuardMiddleware(BaseHTTPMiddleware):
             prov_status = app_mock
 
         if prov_status is None:
+            cache_key = f"rg:ws:prov:{ws_uuid}"
+            redis_client = None
+            try:
+                from backend.cache.client import get_redis_client
+                redis_client = get_redis_client()
+                if redis_client is not None:
+                    cached_val = await redis_client.get(cache_key)
+                    if isinstance(cached_val, bytes):
+                        cached_val = cached_val.decode("utf-8", errors="ignore")
+                    if cached_val == WorkspaceProvisioningStatus.READY.value:
+                        prov_status = cached_val
+            except Exception:
+                redis_client = None
+
+        if prov_status is None:
             try:
                 from backend.database.engine import get_session_factory
                 session_factory = get_session_factory()
@@ -153,6 +168,11 @@ class WorkspaceProvisioningGuardMiddleware(BaseHTTPMiddleware):
                     )
                     res = await session.execute(stmt)
                     prov_status = res.scalar_one_or_none()
+                    if prov_status == WorkspaceProvisioningStatus.READY.value and redis_client is not None:
+                        try:
+                            await redis_client.set(cache_key, prov_status, ex=15)
+                        except Exception:
+                            pass
             except Exception as e:
                 correlation_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
                 logger.error(

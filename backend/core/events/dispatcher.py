@@ -96,18 +96,25 @@ class EventDispatcher:
             # Define Redis Pub/Sub async routine
             async def _publish():
                 import json
+                from backend.cache.client import get_redis_client
                 from backend.core.config import get_settings
                 import redis.asyncio as aioredis
 
-                settings = get_settings()
                 channel_name = f"workspace:{tenant_id}:notifications"
+                payload_json = json.dumps({
+                    "type": event_type_name,
+                    "payload": event_dict,
+                    "timestamp": event_dict.get("occurred_at") or event_dict.get("timestamp")
+                })
+                shared_client = get_redis_client()
+                if shared_client is not None:
+                    await shared_client.publish(channel_name, payload_json)
+                    return
+
+                settings = get_settings()
                 redis_client = aioredis.from_url(settings.redis.redis_url)
                 try:
-                    await redis_client.publish(channel_name, json.dumps({
-                        "type": event_type_name,
-                        "payload": event_dict,
-                        "timestamp": event_dict.get("occurred_at") or event_dict.get("timestamp")
-                    }))
+                    await redis_client.publish(channel_name, payload_json)
                 finally:
                     await redis_client.aclose()
 

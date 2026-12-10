@@ -55,12 +55,15 @@ class BlueGreenVectorMigrator:
                 dry_run=True,
             )
 
+        from backend.core.config import get_settings as _get_settings
+
         await self.provider.ensure_collection(
             CollectionConfigDTO(
                 collection_name=target_collection,
                 dimension=dimension,
                 distance_metric="Cosine",
                 on_disk_payload=True,
+                vectors_on_disk=bool(getattr(_get_settings().qdrant, "vectors_on_disk", False)),
                 scalar_quantization=True,
             )
         )

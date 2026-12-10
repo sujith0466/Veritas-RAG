@@ -1,6 +1,8 @@
 """Qdrant vector database configuration settings."""
 
-from pydantic import Field
+import os
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -22,6 +24,16 @@ class QdrantSettings(BaseSettings):
     batch_size_limit: int = Field(default=100, alias="QDRANT_BATCH_SIZE_LIMIT")
     use_shared_collection: bool = Field(default=False, alias="USE_SHARED_VECTOR_COLLECTION")
     shared_collection_version: str = Field(default="v1", alias="SHARED_VECTOR_COLLECTION_VERSION")
+    vectors_on_disk: bool = Field(default=False, alias="QDRANT_VECTORS_ON_DISK")
+
+    @model_validator(mode="after")
+    def _apply_production_shared_defaults(self) -> "QdrantSettings":
+        app_env = os.getenv("APP_ENVIRONMENT", "").strip().lower()
+        if app_env in {"production", "staging"} and "USE_SHARED_VECTOR_COLLECTION" not in os.environ:
+            self.use_shared_collection = True
+        if self.use_shared_collection and "QDRANT_VECTORS_ON_DISK" not in os.environ and app_env in {"production", "staging"}:
+            self.vectors_on_disk = True
+        return self
 
     model_config = {
         "populate_by_name": True,

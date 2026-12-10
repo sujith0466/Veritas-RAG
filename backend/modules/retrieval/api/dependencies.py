@@ -19,9 +19,15 @@ from backend.modules.retrieval.repositories.retrieval_repository import Retrieva
 from backend.modules.retrieval.services.retrieval_service import RetrievalOrchestrator
 from backend.modules.vector.providers.qdrant_provider import QdrantVectorDBProvider
 
+from backend.core.config import get_settings as _get_settings
+
 # Global provider instances for connection reuse across HTTP requests
 _qdrant_provider = QdrantVectorDBProvider()
-_bm25_provider = BM25SparseSearchProvider()
+_ret_cfg = _get_settings().retrieval
+_bm25_provider = BM25SparseSearchProvider(
+    max_tenants=_ret_cfg.bm25_max_tenants,
+    max_memory_bytes=_ret_cfg.bm25_max_memory_bytes,
+)
 # Reranker provider is instantiated lazily or per-request since it depends on settings
 
 
@@ -84,11 +90,22 @@ def get_retrieval_orchestrator(
     settings = get_settings()
 
     if _reranker_provider_instance is None:
-        _reranker_provider_instance = LocalCrossEncoderProvider(
-            model_name=settings.retrieval.reranker_model,
-            batch_size=settings.retrieval.reranker_batch_size,
-            max_length=settings.retrieval.reranker_max_length,
-        )
+        if getattr(settings.retrieval, "reranker_service_url", None):
+            from backend.modules.retrieval.providers.reranker.remote_reranker import (
+                RemoteHTTPRerankerProvider,
+            )
+
+            _reranker_provider_instance = RemoteHTTPRerankerProvider(
+                service_url=settings.retrieval.reranker_service_url,
+                model_name=settings.retrieval.reranker_model,
+                timeout_seconds=settings.retrieval.reranker_service_timeout,
+            )
+        else:
+            _reranker_provider_instance = LocalCrossEncoderProvider(
+                model_name=settings.retrieval.reranker_model,
+                batch_size=settings.retrieval.reranker_batch_size,
+                max_length=settings.retrieval.reranker_max_length,
+            )
 
     if _embedding_provider_instance is None:
         provider_name = (settings.embeddings.default_provider or "local").strip().lower()

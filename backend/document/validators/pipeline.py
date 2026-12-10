@@ -3,6 +3,7 @@
 Runs size, sanitization, extension/MIME/magic bytes, virus scanning, and SHA-256 calculation.
 """
 
+import asyncio
 from dataclasses import dataclass
 from typing import BinaryIO
 
@@ -44,25 +45,23 @@ class ValidationPipeline:
         Returns:
             ValidationResult containing sanitized filename, size, verified MIME, and SHA-256 hash.
         """
-        # 1. Size check (`VAL_001`)
-        if max_size_bytes:
-            file_size = validate_size(stream, max_bytes=max_size_bytes)
-        else:
-            file_size = validate_size(stream)
+        # 1. Size check (`VAL_001`), filename sanitization (`VAL_004`), and MIME/magic (`VAL_002`, `VAL_003`)
+        def _pre_scan_checks() -> tuple[int, str, str, str]:
+            if max_size_bytes:
+                f_size = validate_size(stream, max_bytes=max_size_bytes)
+            else:
+                f_size = validate_size(stream)
+            clean_name = sanitize_filename(original_filename)
+            f_ext, f_mime = validate_extension_and_mime(clean_name, declared_mime, stream)
+            return f_size, clean_name, f_ext, f_mime
 
-        # 2. Filename sanitization & path traversal defense (`VAL_004`)
-        sanitized = sanitize_filename(original_filename)
-
-        # 3. Extension, MIME, and magic byte signature check (`VAL_002`, `VAL_003`)
-        ext, verified_mime = validate_extension_and_mime(
-            sanitized, declared_mime, stream
-        )
+        file_size, sanitized, ext, verified_mime = await asyncio.to_thread(_pre_scan_checks)
 
         # 4. Virus and malware scan (`VAL_005`)
         await self.virus_scanner.scan(stream, sanitized)
 
         # 5. SHA-256 stream content hash calculation
-        content_hash = calculate_sha256(stream)
+        content_hash = await asyncio.to_thread(calculate_sha256, stream)
 
         return ValidationResult(
             sanitized_filename=sanitized,

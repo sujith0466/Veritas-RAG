@@ -144,7 +144,7 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
                 vectors_config=qdrant_models.VectorParams(
                     size=config.dimension,
                     distance=distance,
-                    on_disk=False,
+                    on_disk=bool(getattr(config, "vectors_on_disk", False)),
                 ),
                 on_disk_payload=config.on_disk_payload,
                 hnsw_config=qdrant_models.HnswConfigDiff(m=16, ef_construct=100),

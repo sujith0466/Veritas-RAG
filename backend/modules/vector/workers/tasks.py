@@ -165,11 +165,16 @@ async def _async_sync_vectors_task(
 def reconcile_superseded_vectors_task(self: Any, tenant_id: str | None = None) -> dict[str, Any]:
     """Background reconciliation task for clearing orphaned/superseded vectors in CLEANUP_PENDING state."""
     async def _run():
+        from backend.cache.client import disconnect_redis_pool
+
         session_factory = get_session_factory()
-        async with session_factory() as session:
-            service = VectorStorageService(session=session)
-            reconciled = await service.reconcile_superseded_vectors(tenant_id=tenant_id)
-            await session.commit()
-            return {"tenant_id": tenant_id, "reconciled_ops": reconciled, "status": "COMPLETED"}
+        try:
+            async with session_factory() as session:
+                service = VectorStorageService(session=session)
+                reconciled = await service.reconcile_superseded_vectors(tenant_id=tenant_id)
+                await session.commit()
+                return {"tenant_id": tenant_id, "reconciled_ops": reconciled, "status": "COMPLETED"}
+        finally:
+            await disconnect_redis_pool()
 
     return asyncio.run(_run())

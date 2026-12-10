@@ -22,6 +22,18 @@ class RetrievalSettings(BaseSettings):
     min_relevance_threshold: float = Field(
         default=0.0, ge=0.0, le=1.0, alias="MIN_RELEVANCE_THRESHOLD"
     )
+    reranker_service_url: str | None = Field(
+        default=None, alias="RERANKER_SERVICE_URL"
+    )
+    reranker_service_timeout: float = Field(
+        default=10.0, ge=1.0, le=60.0, alias="RERANKER_SERVICE_TIMEOUT"
+    )
+    bm25_max_tenants: int = Field(
+        default=500, ge=1, le=2000, alias="BM25_MAX_TENANTS"
+    )
+    bm25_max_memory_bytes: int = Field(
+        default=268_435_456, ge=1_048_576, alias="BM25_MAX_MEMORY_BYTES"
+    )
 
     model_config = {
         "populate_by_name": True,

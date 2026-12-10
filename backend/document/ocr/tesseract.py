@@ -3,6 +3,7 @@
 Integration hook for `pytesseract` and system tesseract binary.
 """
 
+import os
 from typing import BinaryIO
 
 from backend.document.schemas.errors import DocumentDomainException, DocumentErrorCode
@@ -58,6 +59,14 @@ class TesseractOCREngine(OCREngine):
                     page_spans: list[dict[str, int]] = []
                     cursor = 0
                     page_count = len(pdf)
+                    max_pages = max(1, int(os.getenv("OCR_MAX_PDF_PAGES", "100")))
+                    if page_count > max_pages:
+                        pdf.close()
+                        raise DocumentDomainException(
+                            code=DocumentErrorCode.OCR_001,
+                            message=f"PDF page count ({page_count}) exceeds maximum OCR limit ({max_pages} pages).",
+                            detail={"engine": self.engine_name, "page_count": page_count, "max_pages": max_pages},
+                        )
                     try:
                         for page_idx, page in enumerate(pdf, start=1):
                             if cancel_event.is_set():

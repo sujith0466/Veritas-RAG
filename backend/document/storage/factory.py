@@ -5,9 +5,13 @@ Centralizes the initialization of the currently configured StorageProvider.
 
 import os
 
+import structlog
+
 from backend.core.config import get_settings
 from backend.document.storage.base import StorageProvider
 from backend.document.storage.local import LocalStorageProvider
+
+logger = structlog.get_logger(__name__)
 
 
 class StorageProviderFactory:
@@ -18,7 +22,7 @@ class StorageProviderFactory:
     @classmethod
     def get_provider(cls) -> StorageProvider:
         """Return the active storage provider based on configuration (cached singleton)."""
-        get_settings()
+        settings = get_settings()
         provider_type = os.getenv("STORAGE_PROVIDER", "local").strip().lower()
 
         if provider_type in ("s3", "minio"):
@@ -33,6 +37,16 @@ class StorageProviderFactory:
                     bucket=bucket, region=region, endpoint_url=endpoint_url
                 )
             return cls._instances[cache_key]
+
+        if getattr(settings.app, "is_production_like", False):
+            if os.getenv("REQUIRE_SHARED_STORAGE", "false").strip().lower() == "true":
+                raise RuntimeError(
+                    "SCALE-002: STORAGE_PROVIDER=local is forbidden when REQUIRE_SHARED_STORAGE=true in production/staging."
+                )
+            logger.warning(
+                "SCALE-002: LocalStorageProvider active in production-like environment; "
+                "configure STORAGE_PROVIDER=s3 for multi-node deployments."
+            )
 
         cache_key = ("local", "", "", None)
         if cache_key not in cls._instances:

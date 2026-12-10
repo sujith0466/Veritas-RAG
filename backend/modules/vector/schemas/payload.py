@@ -60,6 +60,9 @@ class CollectionConfigDTO(BaseModel):
     on_disk_payload: bool = Field(
         True, description="Whether payloads are stored on disk to preserve RAM"
     )
+    vectors_on_disk: bool = Field(
+        False, description="Whether raw vectors are stored on disk (`SCALE-008`)"
+    )
     scalar_quantization: bool = Field(
         True, description="Whether INT8 scalar quantization is enabled (`ADR-M3-002`)"
     )

@@ -3,6 +3,7 @@
 Saves file artifacts to local filesystem volume directory while adhering strictly to `StorageProvider` interface.
 """
 
+import asyncio
 import io
 import json
 import os
@@ -44,9 +45,9 @@ class LocalStorageProvider(StorageProvider):
 
     async def save_stream(self, stream: BinaryIO, object_key: str) -> StorageObjectDTO:
         target_path = self._resolve_path(object_key)
-        target_path.parent.mkdir(parents=True, exist_ok=True)
 
-        try:
+        def _write_sync() -> tuple[str, int]:
+            target_path.parent.mkdir(parents=True, exist_ok=True)
             current_pos = stream.tell()
             stream.seek(0)
             checksum = calculate_sha256(stream)
@@ -59,6 +60,10 @@ class LocalStorageProvider(StorageProvider):
                     size_bytes += len(chunk)
 
             stream.seek(current_pos)
+            return checksum, size_bytes
+
+        try:
+            checksum, size_bytes = await asyncio.to_thread(_write_sync)
             return StorageObjectDTO(
                 provider=self.provider_name,
                 bucket_or_container=self.bucket_name,
@@ -101,8 +106,11 @@ class LocalStorageProvider(StorageProvider):
                 detail={"object_key": object_key},
             )
         try:
-            with open(target_path, "rb") as f:
-                content = f.read()
+            def _read_sync() -> bytes:
+                with open(target_path, "rb") as f:
+                    return f.read()
+
+            content = await asyncio.to_thread(_read_sync)
             return io.BytesIO(content)
         except Exception as e:
             raise DocumentDomainException(
