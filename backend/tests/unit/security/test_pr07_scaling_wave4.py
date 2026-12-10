@@ -96,6 +96,11 @@ def test_scale_002_storage_guard_and_redis_maxmemory():
     assert "--maxmemory" in compose_txt
     assert "--maxmemory-policy noeviction" in compose_txt
 
+    from backend.document.storage.cloud import S3StorageProvider
+    with patch("backend.document.storage.cloud.aioboto3", None):
+        with pytest.raises(RuntimeError, match="aioboto3 is required"):
+            S3StorageProvider(bucket="test-bucket")
+
 
 @pytest.mark.asyncio
 async def test_scale_008_qdrant_prod_shared_collection_and_on_disk():

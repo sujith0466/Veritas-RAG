@@ -34,6 +34,10 @@ class S3StorageProvider(StorageProvider):
     """AWS S3 storage provider abstraction using aioboto3."""
 
     def __init__(self, bucket: str, region: str = "us-east-1", endpoint_url: str | None = None) -> None:
+        if aioboto3 is None or Config is None:
+            raise RuntimeError(
+                "aioboto3 is required when STORAGE_PROVIDER is set to 's3' or 'minio'."
+            )
         self._bucket = bucket
         self._region = region
         self._endpoint_url = endpoint_url
