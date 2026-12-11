@@ -471,7 +471,7 @@ export function QuotaBillingPage() {
       >
         {/* Token Consumption */}
         <motion.div variants={workspaceCardItemVariants}>
-          <Card className="p-6 border border-border/80 shadow-xs hover:border-border transition-colors bg-card relative overflow-hidden">
+          <Card className="p-6 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all bg-card/80 backdrop-blur-md relative overflow-hidden">
             <div className="flex items-center gap-3 mb-4">
               <div className="p-2.5 bg-primary/10 rounded-xl text-primary border border-primary/20">
                 <Zap className="h-5 w-5" />
@@ -535,7 +535,7 @@ export function QuotaBillingPage() {
 
         {/* Query Consumption */}
         <motion.div variants={workspaceCardItemVariants}>
-          <Card className="p-6 border border-border/80 shadow-xs hover:border-border transition-colors bg-card relative overflow-hidden">
+          <Card className="p-6 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all bg-card/80 backdrop-blur-md relative overflow-hidden">
             <div className="flex items-center gap-3 mb-4">
               <div className="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-400 border border-indigo-500/20">
                 <Activity className="h-5 w-5" />
@@ -587,7 +587,7 @@ export function QuotaBillingPage() {
         className="grid gap-6 md:grid-cols-3"
       >
         <motion.div variants={workspaceCardItemVariants}>
-          <Card className="p-5 border border-border/80 shadow-xs hover:border-border transition-colors bg-card">
+          <Card className="p-5 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all bg-card/80 backdrop-blur-md">
             <div className="flex items-center gap-2 mb-2">
               <Database className="h-4 w-4 text-primary" />
               <span className="text-sm font-medium text-foreground">Vector & Knowledge Storage</span>
@@ -600,7 +600,7 @@ export function QuotaBillingPage() {
         </motion.div>
 
         <motion.div variants={workspaceCardItemVariants}>
-          <Card className="p-5 border border-border/80 shadow-xs hover:border-border transition-colors bg-card">
+          <Card className="p-5 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all bg-card/80 backdrop-blur-md">
             <div className="flex items-center gap-2 mb-2">
               <Users className="h-4 w-4 text-primary" />
               <span className="text-sm font-medium text-foreground">Team Member Cap</span>
@@ -613,7 +613,7 @@ export function QuotaBillingPage() {
         </motion.div>
 
         <motion.div variants={workspaceCardItemVariants}>
-          <Card className="p-5 border border-border/80 shadow-xs hover:border-border transition-colors bg-card">
+          <Card className="p-5 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all bg-card/80 backdrop-blur-md">
             <div className="flex items-center gap-2 mb-2">
               <Server className="h-4 w-4 text-primary" />
               <span className="text-sm font-medium text-foreground">Policy Enforcement</span>
@@ -631,7 +631,7 @@ export function QuotaBillingPage() {
 
       {/* Team Member Token Quotas & Usage Breakdown */}
       {canEditLimits && (
-        <Card className="p-6 border border-border/80 shadow-xs bg-card">
+        <Card className="p-6 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] bg-card/80 backdrop-blur-md">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
               <div className="p-2.5 bg-primary/10 rounded-xl text-primary border border-primary/20">
@@ -733,7 +733,7 @@ export function QuotaBillingPage() {
 
       {/* Non-Admin Self Quota View for Member/Viewer */}
       {!canEditLimits && myQuota && (
-        <Card className="p-6 border border-border/80 shadow-xs bg-card">
+        <Card className="p-6 rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] bg-card/80 backdrop-blur-md">
           <div className="flex items-center gap-3 mb-4">
             <div className="p-2.5 bg-primary/10 rounded-xl text-primary border border-primary/20">
               <User className="h-5 w-5" />

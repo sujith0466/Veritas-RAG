@@ -35,6 +35,7 @@ import {
   KeyRound,
   LogOut,
   Inbox,
+  Eye,
 } from 'lucide-react'
 
 import { useAuthStore } from '@/stores/authStore'
@@ -202,10 +203,54 @@ export const WorkspaceMembersPage: React.FC = () => {
   // Access Requests state
   const [accessRequests, setAccessRequests] = useState<AccessRequestData[]>([])
   const [loadingAccessRequests, setLoadingAccessRequests] = useState<boolean>(false)
+  const [viewingRequest, setViewingRequest] = useState<AccessRequestData | null>(null)
+  const [reviewingRequestId, setReviewingRequestId] = useState<string | null>(null)
+  const [modalReviewError, setModalReviewError] = useState<string | null>(null)
   const [isRequestElevationModalOpen, setIsRequestElevationModalOpen] = useState<boolean>(false)
   const [elevationReason, setElevationReason] = useState<string>('')
   const [submittingElevation, setSubmittingElevation] = useState<boolean>(false)
   const [elevationSuccess, setElevationSuccess] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!viewingRequest) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewingRequest(null)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [viewingRequest])
+
+  useEffect(() => {
+    if (!showRoleGuide) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowRoleGuide(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [showRoleGuide])
+
+  const resolveApplicantInfo = useCallback(
+    (req: AccessRequestData) => {
+      const matchedMember = members.find(
+        m => m.user_id === req.user_id || m.user?.id === req.user_id
+      )
+      const applicantName =
+        req.user_display_name ||
+        matchedMember?.user?.display_name ||
+        matchedMember?.user?.username ||
+        '—'
+      const applicantIdentity =
+        req.user_email || matchedMember?.user?.email || req.user_id
+      const requesterLabel =
+        applicantName !== '—' ? applicantName : applicantIdentity
+      return { applicantName, applicantIdentity, requesterLabel }
+    },
+    [members]
+  )
 
   // Ownership Transfer state (Section 7 Batch 1)
   const [activeTransfer, setActiveTransfer] = useState<OwnershipTransferResponse | null>(null)
@@ -552,14 +597,33 @@ export const WorkspaceMembersPage: React.FC = () => {
     }
   }
 
-  const handleApproveRequest = async (requestId: string) => {
-    if (!workspaceId) return
+  const handleApproveRequest = async (requestId: string): Promise<boolean> => {
+    if (!workspaceId || reviewingRequestId === requestId) return false
+    setReviewingRequestId(requestId)
+    setModalReviewError(null)
     try {
       await accessRequestService.approveRequest(workspaceId, requestId)
       await loadAccessRequests()
       await fetchMembers(workspaceId, { search, role: roleFilter || undefined })
-    } catch (err) {
+      toast({
+        title: 'Access request approved',
+        message: 'Workspace membership and role changes have been applied.',
+        type: 'success',
+      })
+      return true
+    } catch (err: any) {
       console.error('Failed to approve request', err)
+      const message =
+        err?.response?.data?.detail || err?.message || 'Failed to approve access request.'
+      setModalReviewError(message)
+      toast({
+        title: 'Approval failed',
+        message,
+        type: 'error',
+      })
+      return false
+    } finally {
+      setReviewingRequestId(null)
     }
   }
 
@@ -689,6 +753,14 @@ export const WorkspaceMembersPage: React.FC = () => {
         })
         setRejectionReasonInput('')
         await loadAccessRequests()
+        toast({
+          title: 'Access request rejected',
+          message: 'The access request has been declined.',
+          type: 'success',
+        })
+        if (viewingRequest?.id === confirmAction.requestId) {
+          setViewingRequest(null)
+        }
       } else if (confirmAction.type === 'bulk_suspend') {
         await bulkManage(workspaceId, { action: 'suspend', member_ids: selectedMembers })
         setSelectedMembers([])
@@ -700,8 +772,18 @@ export const WorkspaceMembersPage: React.FC = () => {
         setSelectedMembers([])
       }
       setConfirmAction(null)
-    } catch (err) {
+    } catch (err: any) {
       console.error('Action failed', err)
+      if (confirmAction.type === 'reject_request') {
+        const message =
+          err?.response?.data?.detail || err?.message || 'Failed to reject access request.'
+        setModalReviewError(message)
+        toast({
+          title: 'Rejection failed',
+          message,
+          type: 'error',
+        })
+      }
     } finally {
       setIsActionExecuting(false)
     }
@@ -753,9 +835,12 @@ export const WorkspaceMembersPage: React.FC = () => {
         actions={
           <div className="flex items-center gap-2">
             <Button
+              type="button"
               variant="outline"
               size="sm"
-              onClick={() => setShowRoleGuide(!showRoleGuide)}
+              aria-haspopup="dialog"
+              aria-expanded={showRoleGuide}
+              onClick={() => setShowRoleGuide((prev) => !prev)}
               className="flex items-center gap-1.5 text-xs"
             >
               <Info className="h-3.5 w-3.5 text-muted-foreground" />
@@ -844,42 +929,74 @@ export const WorkspaceMembersPage: React.FC = () => {
         </div>
       )}
 
-      {/* Role Authority & Permissions Guide Panel */}
+      {/* Role Authority & Permissions Popup */}
       <AnimatePresence>
         {showRoleGuide && (
-          <motion.div
-            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden"
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Canonical Role Hierarchy & Permissions"
+            onClick={() => setShowRoleGuide(false)}
           >
-            <Card className="p-5 border border-border/80 bg-card/60 backdrop-blur-sm shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-border/50 pb-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Shield className="h-4 w-4 text-primary" />
-                  <span>Canonical Role Hierarchy & Permissions</span>
+            <motion.div
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative w-full max-w-2xl rounded-2xl bg-card border border-border/80 shadow-2xl p-6 space-y-5 font-sans overflow-hidden"
+            >
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/45 via-emerald-500/20 to-transparent"
+              />
+              <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3.5">
+                <div>
+                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-primary" />
+                    Canonical Role Hierarchy & Permissions
+                  </h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Authoritative Backend RBAC · Read-only workspace role reference.
+                  </p>
                 </div>
-                <span className="text-2xs font-mono text-muted-foreground">Authoritative Backend RBAC</span>
+                <button
+                  type="button"
+                  onClick={() => setShowRoleGuide(false)}
+                  aria-label="Close role permissions"
+                  className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-                {ROLE_DEFINITIONS.map(def => {
+
+              <div className="grid grid-cols-1 gap-3 max-h-[65vh] overflow-y-auto pr-1">
+                {ROLE_DEFINITIONS.map((def) => {
                   const Icon = def.icon
                   return (
-                    <div key={def.role} className="p-3 rounded-lg bg-card border border-border/60 space-y-1.5">
-                      <div className="flex items-center gap-2">
-                        <div className={cn('p-1.5 rounded-md border', def.color)}>
-                          <Icon className="h-3.5 w-3.5" />
-                        </div>
-                        <span className="font-semibold text-xs text-foreground font-mono">{def.title}</span>
+                    <div
+                      key={def.role}
+                      className="p-4 rounded-xl bg-background/60 border border-border/60 flex items-start gap-3.5"
+                    >
+                      <div className={cn('p-2 rounded-lg border shrink-0', def.color)}>
+                        <Icon className="h-4 w-4" />
                       </div>
-                      <p className="text-2xs text-muted-foreground leading-relaxed">{def.description}</p>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-semibold text-sm text-foreground">{def.title}</span>
+                          <span className="text-2xs font-mono font-semibold px-2 py-0.5 rounded-md bg-muted/70 text-muted-foreground border border-border/50">
+                            {def.role}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground leading-relaxed">{def.description}</p>
+                      </div>
                     </div>
                   )
                 })}
               </div>
-            </Card>
-          </motion.div>
+            </motion.div>
+          </div>
         )}
       </AnimatePresence>
 
@@ -1054,8 +1171,9 @@ export const WorkspaceMembersPage: React.FC = () => {
           </div>
 
           {/* Members Table */}
-          <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
-            <table className="w-full text-left border-collapse">
+          <div className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border/80 bg-muted/40 text-2xs uppercase tracking-wider font-semibold text-muted-foreground font-mono">
                   <th scope="col" className="p-3.5 w-10">
@@ -1348,6 +1466,7 @@ export const WorkspaceMembersPage: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -1355,8 +1474,9 @@ export const WorkspaceMembersPage: React.FC = () => {
       {/* TAB 2: INVITATIONS */}
       {activeTab === 'invitations' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
-            <table className="w-full text-left border-collapse">
+          <div className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border/80 bg-muted/40 text-2xs uppercase tracking-wider font-semibold text-muted-foreground font-mono">
                   <th scope="col" className="p-3.5">Recipient Email</th>
@@ -1435,6 +1555,7 @@ export const WorkspaceMembersPage: React.FC = () => {
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -1442,125 +1563,161 @@ export const WorkspaceMembersPage: React.FC = () => {
       {/* TAB 3: ACCESS REQUESTS (Admin/Owner) */}
       {activeTab === 'requests' && isCurrentUserAdmin && isCallerActive && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-border/80 bg-card overflow-hidden shadow-xs">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-border/80 bg-muted/40 text-2xs uppercase tracking-wider font-semibold text-muted-foreground font-mono">
-                  <th scope="col" className="p-3.5">Applicant Identity</th>
-                  <th scope="col" className="p-3.5">Request Type</th>
-                  <th scope="col" className="p-3.5">Role Elevation</th>
-                  <th scope="col" className="p-3.5">Reason / Note</th>
-                  <th scope="col" className="p-3.5">Status</th>
-                  <th scope="col" className="p-3.5">Submitted</th>
-                  <th scope="col" className="p-3.5 text-right">Review Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60 text-xs">
-                {loadingAccessRequests ? (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      <div className="flex flex-col items-center justify-center gap-2">
-                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                        <span className="font-mono text-2xs">Loading access requests...</span>
-                      </div>
-                    </td>
+          <div className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
+            <div className="w-full overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border/80 bg-muted/40 text-2xs uppercase tracking-wider font-semibold text-muted-foreground font-mono">
+                    <th scope="col" className="p-3 whitespace-nowrap">Applicant Name</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Applicant Identity</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Request Type</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Role Elevation</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Reason / Note</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Status</th>
+                    <th scope="col" className="p-3 whitespace-nowrap">Submitted</th>
+                    <th scope="col" className="p-3 text-right whitespace-nowrap">Review Actions</th>
                   </tr>
-                ) : accessRequests.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      <div className="text-sm font-medium text-foreground">No access requests pending review</div>
-                      <p className="text-xs text-muted-foreground mt-1">Incoming member elevation requests and join approvals appear here.</p>
-                    </td>
-                  </tr>
-                ) : (
-                  accessRequests.map(req => {
-                    const requesterName = req.user_display_name || req.user_email || req.user_id
-                    const isPending = req.status === 'PENDING'
+                </thead>
+                <tbody className="divide-y divide-border/60 text-xs">
+                  {loadingAccessRequests ? (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                          <span className="font-mono text-2xs">Loading access requests...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : accessRequests.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-muted-foreground">
+                        <div className="text-sm font-medium text-foreground">No access requests pending review</div>
+                        <p className="text-xs text-muted-foreground mt-1">Incoming member elevation requests and join approvals appear here.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    accessRequests.map(req => {
+                      const { applicantName, applicantIdentity, requesterLabel } = resolveApplicantInfo(req)
+                      const isPending = req.status === 'PENDING'
 
-                    return (
-                      <tr key={req.id} className="hover:bg-muted/30 transition-colors">
-                        <td className="p-3.5">
-                          <div className="font-medium text-foreground text-sm font-mono truncate max-w-[200px]">
-                            {requesterName}
-                          </div>
-                          {req.user_email && req.user_display_name && (
-                            <div className="text-2xs text-muted-foreground font-mono">{req.user_email}</div>
-                          )}
-                        </td>
-                        <td className="p-3.5 font-mono text-2xs">
-                          {req.request_type === 'ROLE_ELEVATION' ? (
-                            <span className="inline-flex items-center gap-1 text-indigo-400">
-                              <Shield className="h-3 w-3" />
-                              Role Elevation
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-sky-400">
-                              <KeyRound className="h-3 w-3" />
-                              Join Approval
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3.5">
-                          <div className="flex items-center gap-1.5 font-mono text-2xs">
-                            <span className="text-muted-foreground">{req.current_role || 'Prospect'}</span>
-                            <span className="text-muted-foreground">→</span>
-                            <span className="font-semibold text-primary">{req.requested_role}</span>
-                          </div>
-                        </td>
-                        <td className="p-3.5 max-w-[240px] truncate text-muted-foreground text-2xs" title={req.reason || 'No message'}>
-                          {req.reason || '—'}
-                        </td>
-                        <td className="p-3.5">
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold font-mono border',
-                              req.status === 'PENDING'
-                                ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
-                                : req.status === 'APPROVED'
-                                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
-                                : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                      return (
+                        <tr key={req.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="p-3">
+                            <div
+                              className={cn(
+                                'font-semibold text-sm truncate max-w-[180px]',
+                                applicantName === '—' ? 'text-muted-foreground' : 'text-foreground'
+                              )}
+                              title={applicantName}
+                            >
+                              {applicantName}
+                            </div>
+                          </td>
+                          <td className="p-3">
+                            <div className="text-xs text-muted-foreground font-mono truncate max-w-[200px]" title={applicantIdentity}>
+                              {applicantIdentity}
+                            </div>
+                          </td>
+                          <td className="p-3 font-mono text-2xs whitespace-nowrap">
+                            {req.request_type === 'ROLE_ELEVATION' ? (
+                              <span className="inline-flex items-center gap-1 text-indigo-500 dark:text-indigo-400">
+                                <Shield className="h-3 w-3" />
+                                Role Elevation
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
+                                <KeyRound className="h-3 w-3" />
+                                Join Approval
+                              </span>
                             )}
-                          >
-                            {req.status}
-                          </span>
-                        </td>
-                        <td className="p-3.5 text-xs text-muted-foreground font-mono">
-                          {new Date(req.created_at).toLocaleDateString()}
-                        </td>
-                        <td className="p-3.5 text-right space-x-2 whitespace-nowrap">
-                          {isPending && (
-                            <>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5 font-mono text-2xs">
+                              <span className="text-muted-foreground">{req.current_role || 'Prospect'}</span>
+                              <span className="text-muted-foreground">→</span>
+                              <span className="font-semibold text-primary">{req.requested_role}</span>
+                            </div>
+                          </td>
+                          <td className="p-3 max-w-[180px] truncate text-muted-foreground text-2xs" title={req.reason || 'No message'}>
+                            {req.reason || '—'}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span
+                              className={cn(
+                                'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold font-mono border',
+                                req.status === 'PENDING'
+                                  ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                                  : req.status === 'APPROVED'
+                                  ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                                  : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                              )}
+                            >
+                              {req.status}
+                            </span>
+                          </td>
+                          <td className="p-3 text-xs text-muted-foreground font-mono whitespace-nowrap">
+                            {new Date(req.created_at).toLocaleDateString()}
+                          </td>
+                          <td className="p-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <Button
+                                type="button"
                                 size="sm"
                                 variant="outline"
-                                onClick={() => handleApproveRequest(req.id)}
-                                className="h-7 text-2xs text-emerald-500 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
+                                onClick={() => {
+                                  setModalReviewError(null)
+                                  setViewingRequest(req)
+                                }}
+                                aria-label={`View access request from ${requesterLabel}`}
+                                title="View request details"
+                                className="h-7 px-2.5 text-2xs text-foreground border-border/80 hover:bg-muted cursor-pointer gap-1"
                               >
-                                Approve
+                                <Eye className="h-3.5 w-3.5" />
+                                View
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                  setConfirmAction({
-                                    type: 'reject_request',
-                                    requestId: req.id,
-                                    requesterName,
-                                  })
-                                }
-                                className="h-7 text-2xs text-destructive border-destructive/30 hover:bg-destructive/10 cursor-pointer"
-                              >
-                                Reject
-                              </Button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })
-                )}
-              </tbody>
-            </table>
+                              {isPending && (
+                                <>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={reviewingRequestId === req.id || isActionExecuting}
+                                    onClick={() => handleApproveRequest(req.id)}
+                                    className="h-7 px-2.5 text-2xs text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer"
+                                  >
+                                    {reviewingRequestId === req.id ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                    ) : (
+                                      'Approve'
+                                    )}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={reviewingRequestId === req.id || isActionExecuting}
+                                    onClick={() =>
+                                      setConfirmAction({
+                                        type: 'reject_request',
+                                        requestId: req.id,
+                                        requesterName: requesterLabel,
+                                      })
+                                    }
+                                    className="h-7 px-2.5 text-2xs text-destructive border-destructive/30 hover:bg-destructive/10 cursor-pointer"
+                                  >
+                                    Reject
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -1568,7 +1725,7 @@ export const WorkspaceMembersPage: React.FC = () => {
       {/* Confirmation Modals */}
       <AnimatePresence>
         {confirmAction && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/80 backdrop-blur-xs p-4">
             <motion.div
               initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -1697,6 +1854,220 @@ export const WorkspaceMembersPage: React.FC = () => {
             </motion.div>
           </div>
         )}
+      </AnimatePresence>
+
+      {/* ACCESS REQUEST DETAIL MODAL (READ-ONLY) */}
+      <AnimatePresence>
+        {viewingRequest && (() => {
+          const { applicantName, applicantIdentity, requesterLabel } = resolveApplicantInfo(viewingRequest)
+          const isPending = viewingRequest.status === 'PENDING'
+          const isBusy = reviewingRequestId === viewingRequest.id || isActionExecuting
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-xs p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Access Request Details"
+              onClick={() => {
+                if (!isBusy) {
+                  setModalReviewError(null)
+                  setViewingRequest(null)
+                }
+              }}
+            >
+              <motion.div
+                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+                transition={{ duration: 0.16, ease: 'easeOut' }}
+                onClick={(e) => e.stopPropagation()}
+                className="relative w-full max-w-lg rounded-2xl bg-card border border-border/80 shadow-2xl p-6 space-y-5 font-sans overflow-hidden"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/45 via-sky-500/20 to-transparent"
+                />
+                <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3.5">
+                  <div>
+                    <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                      <Eye className="h-4 w-4 text-primary" />
+                      Access Request Details
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Read-only inspection of applicant and authorization request metadata.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setViewingRequest(null)}
+                    aria-label="Close access request details"
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-4 text-xs max-h-[68vh] overflow-y-auto pr-1">
+                  {/* A. Applicant Information */}
+                  <div className="rounded-xl border border-border/60 bg-background/60 p-3.5 space-y-2.5">
+                    <div className="text-2xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
+                      Applicant Information
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Applicant Name</span>
+                        <span className="font-semibold text-foreground text-sm">{applicantName}</span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Applicant Identity</span>
+                        <span className="font-mono text-foreground break-all">{applicantIdentity}</span>
+                      </div>
+                      {viewingRequest.user_email && (
+                        <div>
+                          <span className="text-[11px] text-muted-foreground block">Email Address</span>
+                          <span className="font-mono text-foreground break-all">{viewingRequest.user_email}</span>
+                        </div>
+                      )}
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Applicant ID</span>
+                        <span className="font-mono text-[11px] text-muted-foreground break-all">{viewingRequest.user_id}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* B. Access Request Information */}
+                  <div className="rounded-xl border border-border/60 bg-background/60 p-3.5 space-y-2.5">
+                    <div className="text-2xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
+                      Access Request Information
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Request Type</span>
+                        <span className="font-mono font-medium text-foreground">
+                          {viewingRequest.request_type === 'ROLE_ELEVATION' ? 'Role Elevation' : 'Join Approval'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Request Status</span>
+                        <span
+                          className={cn(
+                            'inline-flex items-center px-2 py-0.5 rounded-full text-2xs font-semibold font-mono border mt-0.5',
+                            viewingRequest.status === 'PENDING'
+                              ? 'bg-amber-500/10 text-amber-500 border-amber-500/20'
+                              : viewingRequest.status === 'APPROVED'
+                              ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20'
+                              : 'bg-zinc-800 text-zinc-400 border-zinc-700'
+                          )}
+                        >
+                          {viewingRequest.status}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Current Role</span>
+                        <span className="font-mono text-foreground">{viewingRequest.current_role || 'Prospect'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Requested Role</span>
+                        <span className="font-mono font-semibold text-primary">{viewingRequest.requested_role}</span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <span className="text-[11px] text-muted-foreground block">Submitted</span>
+                        <span className="font-mono text-foreground">
+                          {new Date(viewingRequest.created_at).toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <span className="text-[11px] text-muted-foreground block mb-1">Reason / Note</span>
+                        <div className="rounded-lg border border-border/50 bg-muted/30 p-2.5 text-foreground whitespace-pre-wrap leading-relaxed">
+                          {viewingRequest.reason || 'No reason provided.'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* C. Additional Details */}
+                  <div className="rounded-xl border border-border/60 bg-background/60 p-3.5 space-y-2">
+                    <div className="text-2xs font-mono font-semibold uppercase tracking-wider text-muted-foreground">
+                      Additional Details
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Request ID</span>
+                        <span className="font-mono text-[11px] text-muted-foreground break-all">{viewingRequest.id}</span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-muted-foreground block">Reviewed At</span>
+                        <span className="font-mono text-foreground">
+                          {viewingRequest.reviewed_at ? new Date(viewingRequest.reviewed_at).toLocaleString() : 'Pending review'}
+                        </span>
+                      </div>
+                      {viewingRequest.reviewed_by_id && (
+                        <div>
+                          <span className="text-[11px] text-muted-foreground block">Reviewed By ID</span>
+                          <span className="font-mono text-[11px] text-muted-foreground break-all">
+                            {viewingRequest.reviewed_by_id}
+                          </span>
+                        </div>
+                      )}
+                      {viewingRequest.rejection_reason && (
+                        <div className="sm:col-span-2">
+                          <span className="text-[11px] text-muted-foreground block">Rejection Rationale</span>
+                          <span className="text-foreground">{viewingRequest.rejection_reason}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {modalReviewError && (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive flex items-center gap-2">
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span>{modalReviewError}</span>
+                  </div>
+                )}
+
+                {isPending && (
+                  <div className="flex items-center justify-end gap-2 pt-3 border-t border-border/60">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={async () => {
+                        const ok = await handleApproveRequest(viewingRequest.id)
+                        if (ok) {
+                          setViewingRequest(null)
+                        }
+                      }}
+                      className="text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 cursor-pointer gap-1.5"
+                    >
+                      {reviewingRequestId === viewingRequest.id && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      Approve
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() =>
+                        setConfirmAction({
+                          type: 'reject_request',
+                          requestId: viewingRequest.id,
+                          requesterName: requesterLabel,
+                        })
+                      }
+                      className="text-destructive border-destructive/30 hover:bg-destructive/10 cursor-pointer"
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                )}
+              </motion.div>
+            </div>
+          )
+        })()}
       </AnimatePresence>
 
       {/* DUAL-TAB INVITE MEMBER MODAL */}

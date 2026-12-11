@@ -94,22 +94,41 @@ export function KnowledgeProcessingPage() {
   const currentTab = STAGE_TABS.find((t) => t.id === activeStage) || STAGE_TABS[0]
 
   return (
-    <PageTransition variant="workspace" className="space-y-8 pb-16">
+    <PageTransition variant="workspace" className="relative space-y-8 pb-16">
+      {/* Subtle Cinematic Command Ambient Aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 inset-x-0 h-72 overflow-hidden -z-10"
+      >
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+        <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+      </div>
+
       {/* Page Header */}
-      <PageHeader
-        title="Knowledge Processing"
-        description="Pipeline orchestration & vector storage foundation across Chunks → Embeddings → Vectors."
-        actions={
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="border-primary/30 text-primary font-mono text-xs px-2.5 py-1">
-              Active Stage: {currentTab.label}
-            </Badge>
-          </div>
-        }
-      />
+      <div className="relative rounded-2xl border border-border/60 bg-card/80 backdrop-blur-md px-5 py-5 sm:px-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-primary/15 to-transparent"
+        />
+        <PageHeader
+          title="Knowledge Processing"
+          description="Pipeline orchestration & vector storage foundation across Chunks → Embeddings → Vectors."
+          actions={
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="border-primary/30 text-primary font-mono text-xs px-3 py-1 rounded-xl bg-primary/5">
+                Active Stage: {currentTab.label}
+              </Badge>
+            </div>
+          }
+        />
+      </div>
 
       {/* Top Pipeline Stepper Visual Preview */}
-      <div className="rounded-2xl dark:rounded-xl border border-border/80 bg-surface/60 backdrop-blur-md p-4 sm:p-5 shadow-sm">
+      <div className="relative rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-indigo-500/35 via-primary/20 to-transparent"
+        />
         <div className="flex items-center justify-between mb-3.5 pb-3 border-b border-border/60">
           <div className="flex items-center gap-2">
             <Workflow className="w-4 h-4 text-primary" />

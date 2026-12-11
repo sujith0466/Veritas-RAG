@@ -224,4 +224,237 @@ describe('WS-B12: Workspace Members & Role Hierarchy Modern UX', () => {
     expect(await screen.findByText('new_member@external.com')).toBeInTheDocument()
     expect(screen.getByText('PENDING')).toBeInTheDocument()
   })
+
+  it('uses consistent overflow-x-auto table containers across all three tabs and displays Applicant Name + read-only View modal in Access Requests', async () => {
+    const approveSpy = vi.spyOn(accessRequestService, 'approveRequest')
+    const rejectSpy = vi.spyOn(accessRequestService, 'rejectRequest')
+    vi.spyOn(accessRequestService, 'listRequests').mockResolvedValue({
+      items: [
+        {
+          id: 'req-1',
+          workspace_id: mockWorkspaceId,
+          user_id: 'user-req-uuid-111',
+          request_type: 'JOIN_APPROVAL',
+          current_role: null,
+          requested_role: 'MEMBER',
+          status: 'PENDING',
+          reason: 'Need access to enterprise Qdrant corpus.',
+          reviewed_by_id: null,
+          reviewed_at: null,
+          rejection_reason: null,
+          created_at: '2026-12-10T10:30:00Z',
+          user_email: 'priya.sharma@veritas.ai',
+          user_display_name: 'Priya Sharma',
+        },
+        {
+          id: 'req-2',
+          workspace_id: mockWorkspaceId,
+          user_id: 'user-req-uuid-222',
+          request_type: 'ROLE_ELEVATION',
+          current_role: 'MEMBER',
+          requested_role: 'ADMIN',
+          status: 'PENDING',
+          reason: null,
+          reviewed_by_id: null,
+          reviewed_at: null,
+          rejection_reason: null,
+          created_at: '2026-12-10T11:00:00Z',
+          user_email: null,
+          user_display_name: null,
+        },
+      ],
+      total: 2,
+      skip: 0,
+      limit: 50,
+    })
+
+    const { container } = render(
+      <BrowserRouter>
+        <WorkspaceMembersPage />
+      </BrowserRouter>
+    )
+
+    // Active Members tab uses overflow-x-auto wrapper
+    expect(container.querySelector('.overflow-x-auto table')).toBeInTheDocument()
+
+    // Pending Invitations tab uses overflow-x-auto wrapper
+    fireEvent.click(screen.getByRole('button', { name: /Pending Invitations/i }))
+    expect(await screen.findByText('new_member@external.com')).toBeInTheDocument()
+    expect(container.querySelector('.overflow-x-auto table')).toBeInTheDocument()
+
+    // Switch to Access Requests tab
+    fireEvent.click(await screen.findByRole('button', { name: /Access Requests/i }))
+    expect(await screen.findByText('Priya Sharma')).toBeInTheDocument()
+    expect(screen.getByText('priya.sharma@veritas.ai')).toBeInTheDocument()
+    expect(screen.getByText('Applicant Name')).toBeInTheDocument()
+    expect(screen.getByText('Applicant Identity')).toBeInTheDocument()
+    expect(container.querySelector('.overflow-x-auto table')).toBeInTheDocument()
+
+    // Missing name falls back to '—' rather than UUID in Applicant Name, while Identity shows user_id
+    expect(screen.getByText('user-req-uuid-222')).toBeInTheDocument()
+
+    // Click View button on Priya Sharma's request -> opens read-only modal without mutating state
+    const viewBtn = screen.getByRole('button', { name: /View access request from Priya Sharma/i })
+    fireEvent.click(viewBtn)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Access Request Details' })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Need access to enterprise Qdrant corpus.')
+    expect(dialog).toHaveTextContent('user-req-uuid-111')
+    expect(approveSpy).not.toHaveBeenCalled()
+    expect(rejectSpy).not.toHaveBeenCalled()
+
+    // Escape closes modal cleanly
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Access Request Details' })).not.toBeInTheDocument()
+    })
+
+    // Re-open, confirm bottom Close button is removed, and close via top-right X icon
+    fireEvent.click(viewBtn)
+    await screen.findByRole('dialog', { name: 'Access Request Details' })
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+    const closeXBtn = await screen.findByRole('button', { name: 'Close access request details' })
+    fireEvent.click(closeXBtn)
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Access Request Details' })).not.toBeInTheDocument()
+    })
+
+    // Approve and Reject remain visible and functional
+    expect(screen.getAllByRole('button', { name: 'Approve' }).length).toBe(2)
+    expect(screen.getAllByRole('button', { name: 'Reject' }).length).toBe(2)
+  })
+
+  it('supports Approve and Reject actions inside the View popup with error retention and confirmation workflow', async () => {
+    const approveSpy = vi
+      .spyOn(accessRequestService, 'approveRequest')
+      .mockRejectedValueOnce(new Error('Approval conflict'))
+      .mockResolvedValueOnce({ success: true, request: {} as any })
+    const rejectSpy = vi
+      .spyOn(accessRequestService, 'rejectRequest')
+      .mockResolvedValueOnce({ success: true, request: {} as any })
+
+    vi.spyOn(accessRequestService, 'listRequests').mockResolvedValue({
+      items: [
+        {
+          id: 'req-popup-1',
+          workspace_id: mockWorkspaceId,
+          user_id: 'user-req-uuid-111',
+          request_type: 'JOIN_APPROVAL',
+          current_role: null,
+          requested_role: 'MEMBER',
+          status: 'PENDING',
+          reason: 'Please grant access.',
+          reviewed_by_id: null,
+          reviewed_at: null,
+          rejection_reason: null,
+          created_at: '2026-12-10T10:30:00Z',
+          user_email: 'priya.sharma@veritas.ai',
+          user_display_name: 'Priya Sharma',
+        },
+        {
+          id: 'req-popup-2',
+          workspace_id: mockWorkspaceId,
+          user_id: 'user-req-uuid-222',
+          request_type: 'ROLE_ELEVATION',
+          current_role: 'MEMBER',
+          requested_role: 'ADMIN',
+          status: 'PENDING',
+          reason: 'Need admin privileges.',
+          reviewed_by_id: null,
+          reviewed_at: null,
+          rejection_reason: null,
+          created_at: '2026-12-10T11:00:00Z',
+          user_email: 'rahul.verma@veritas.ai',
+          user_display_name: 'Rahul Verma',
+        },
+      ],
+      total: 2,
+      skip: 0,
+      limit: 50,
+    })
+
+    render(
+      <BrowserRouter>
+        <WorkspaceMembersPage />
+      </BrowserRouter>
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: /Access Requests/i }))
+    const priyaViewBtn = await screen.findByRole('button', {
+      name: /View access request from Priya Sharma/i,
+    })
+    fireEvent.click(priyaViewBtn)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Access Request Details' })
+    const { within } = await import('@testing-library/react')
+    const modalApproveBtn = within(dialog).getByRole('button', { name: 'Approve' })
+
+    // 1. Failed approval retains popup and shows error
+    fireEvent.click(modalApproveBtn)
+    expect(await within(dialog).findByText('Approval conflict')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Access Request Details' })).toBeInTheDocument()
+
+    // 2. Successful approval calls handler and closes popup
+    fireEvent.click(modalApproveBtn)
+    await waitFor(() => {
+      expect(approveSpy).toHaveBeenCalledWith(mockWorkspaceId, 'req-popup-1')
+      expect(screen.queryByRole('dialog', { name: 'Access Request Details' })).not.toBeInTheDocument()
+    })
+
+    // 3. Reject inside popup opens confirmation dialog with rationale and closes both on confirm
+    const rahulViewBtn = screen.getByRole('button', {
+      name: /View access request from Rahul Verma/i,
+    })
+    fireEvent.click(rahulViewBtn)
+    const rahulDialog = await screen.findByRole('dialog', { name: 'Access Request Details' })
+    fireEvent.click(within(rahulDialog).getByRole('button', { name: 'Reject' }))
+
+    const rationaleInput = await screen.findByLabelText(/Rejection Rationale/i)
+    fireEvent.change(rationaleInput, { target: { value: 'Insufficient justification' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    await waitFor(() => {
+      expect(rejectSpy).toHaveBeenCalledWith(mockWorkspaceId, 'req-popup-2', {
+        rejection_reason: 'Insufficient justification',
+      })
+      expect(screen.queryByRole('dialog', { name: 'Access Request Details' })).not.toBeInTheDocument()
+    })
+  })
+
+  it('opens Role Permissions in a read-only canonical popup without bottom Close button and dismisses with Escape or X', async () => {
+    render(
+      <BrowserRouter>
+        <WorkspaceMembersPage />
+      </BrowserRouter>
+    )
+
+    const roleBtn = screen.getByRole('button', { name: /Role Permissions/i })
+    fireEvent.click(roleBtn)
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Canonical Role Hierarchy & Permissions',
+    })
+    expect(dialog).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('Workspace Owner')
+    expect(dialog).toHaveTextContent('Administrator')
+    expect(dialog).toHaveTextContent('Team Member')
+    expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Canonical Role Hierarchy & Permissions' })
+      ).not.toBeInTheDocument()
+    })
+
+    fireEvent.click(roleBtn)
+    const closeXBtn = await screen.findByRole('button', { name: 'Close role permissions' })
+    fireEvent.click(closeXBtn)
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('dialog', { name: 'Canonical Role Hierarchy & Permissions' })
+      ).not.toBeInTheDocument()
+    })
+  })
 })

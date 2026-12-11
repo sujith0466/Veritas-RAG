@@ -37,19 +37,23 @@ export const RetrievalLatencyRadar: React.FC<RetrievalLatencyRadarProps> = ({
       whileHover={shouldReduceMotion ? undefined : dashboardCardHover}
       className="h-full"
     >
-      <Card className="bg-card/70 backdrop-blur-md border border-border/70 hover:border-border/90 transition-colors duration-200 shadow-sm flex flex-col h-full">
-        <CardHeader className="pb-3 border-b border-border/40">
-          <div className="flex items-center justify-between">
+      <Card className="relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border border-border/70 hover:border-border/95 transition-all duration-200 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col h-full">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-amber-500/40 via-amber-500/10 to-transparent"
+        />
+        <CardHeader className="pb-3 border-b border-border/40 bg-muted/10">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base font-bold flex items-center gap-2">
-                <Clock className="h-4 w-4 text-amber-400" />
+                <Clock className="h-4 w-4 text-amber-500 dark:text-amber-400" />
                 Latency Decomposition & SLA Compliance
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-xs mt-0.5">
                 Measured response distribution and execution outcome proportions.
               </CardDescription>
             </div>
-            <span className="text-[11px] font-mono tabular-nums text-muted-foreground bg-muted px-2 py-0.5 rounded border border-border/40 shrink-0">
+            <span className="text-[11px] font-mono font-semibold tabular-nums text-foreground/90 bg-background/80 px-2.5 py-1 rounded-lg border border-border/60 shadow-2xs shrink-0">
               Avg: {isLoading ? '...' : latency.avg_ms !== null ? `${Math.round(latency.avg_ms)}ms` : 'N/A'}
             </span>
           </div>

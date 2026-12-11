@@ -114,7 +114,7 @@ export function KnowledgeHealthPanel() {
         initial={shouldReduceMotion ? false : 'hidden'}
         animate="visible"
       >
-      <Card className="border-2 border-primary/20 bg-gradient-to-br from-card to-primary/5 shadow-md">
+      <Card className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-card/90 to-primary/5 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)]">
         <CardHeader className="flex flex-row items-center justify-between pb-2">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-xl font-bold">
@@ -214,7 +214,7 @@ export function KnowledgeHealthPanel() {
           animate="visible"
           className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"
         >
-          <Card className="hover:border-primary/50 transition-all shadow-sm">
+          <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md hover:border-primary/50 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <Trash2 className="h-4 w-4 text-danger" />
@@ -237,7 +237,7 @@ export function KnowledgeHealthPanel() {
             </CardContent>
           </Card>
 
-          <Card className="hover:border-primary/50 transition-all shadow-sm">
+          <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md hover:border-primary/50 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <Activity className="h-4 w-4 text-primary" />
@@ -260,7 +260,7 @@ export function KnowledgeHealthPanel() {
             </CardContent>
           </Card>
 
-          <Card className="hover:border-primary/50 transition-all shadow-sm">
+          <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md hover:border-primary/50 transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold flex items-center gap-2">
                 <Layers className="h-4 w-4 text-purple-500" />
@@ -283,7 +283,7 @@ export function KnowledgeHealthPanel() {
             </CardContent>
           </Card>
 
-          <Card className="border-primary/40 bg-primary/5 hover:border-primary transition-all shadow-sm">
+          <Card className="rounded-2xl border border-primary/40 bg-primary/5 backdrop-blur-md hover:border-primary transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)]">
             <CardHeader className="pb-3">
               <CardTitle className="text-base font-semibold flex items-center gap-2 text-primary">
                 <Zap className="h-4 w-4" />
@@ -315,7 +315,7 @@ export function KnowledgeHealthPanel() {
         animate="visible"
         className="grid gap-6 md:grid-cols-2"
       >
-        <Card className="shadow-sm">
+        <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Layers className="h-5 w-5 text-purple-500" />
@@ -370,7 +370,7 @@ export function KnowledgeHealthPanel() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
+        <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <HardDrive className="h-5 w-5 text-danger" />
@@ -413,7 +413,7 @@ export function KnowledgeHealthPanel() {
         initial={shouldReduceMotion ? false : 'hidden'}
         animate="visible"
       >
-      <Card className="shadow-sm">
+      <Card className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <CardTitle className="text-lg font-bold">Lifecycle Audit History</CardTitle>

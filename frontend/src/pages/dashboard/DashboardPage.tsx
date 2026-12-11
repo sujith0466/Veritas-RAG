@@ -168,7 +168,16 @@ export function DashboardPage() {
 
   return (
     <PageTransition variant="workspace">
-      <div className="space-y-6 pb-12 max-w-7xl mx-auto">
+      <div className="relative space-y-6 pb-12 max-w-7xl mx-auto">
+        {/* Subtle Cinematic Command Ambient Aura */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-8 inset-x-0 h-72 overflow-hidden -z-10"
+        >
+          <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+          <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+        </div>
+
         {/* ZONE 1: Command Center Header */}
         <motion.div
           initial={shouldReduceMotion || hasLoadedInitialDataRef.current ? false : { opacity: 0, y: 6 }}
@@ -208,7 +217,7 @@ export function DashboardPage() {
             ) : isLoading ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
                 {[...Array(4)].map((_, i) => (
-                  <div key={i} className="h-32 rounded-lg border border-border/60 bg-card/40" />
+                  <div key={i} className="h-32 rounded-xl border border-border/60 bg-card/50 shadow-xs" />
                 ))}
               </div>
             ) : null}
@@ -254,9 +263,9 @@ export function DashboardPage() {
               </motion.div>
             ) : isLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
-                <div className="col-span-1 h-72 rounded-lg border border-border/60 bg-card/40" />
-                <div className="col-span-1 h-72 rounded-lg border border-border/60 bg-card/40" />
-                <div className="col-span-1 md:col-span-2 lg:col-span-1 h-72 rounded-lg border border-border/60 bg-card/40" />
+                <div className="col-span-1 h-72 rounded-xl border border-border/60 bg-card/50 shadow-xs" />
+                <div className="col-span-1 h-72 rounded-xl border border-border/60 bg-card/50 shadow-xs" />
+                <div className="col-span-1 md:col-span-2 lg:col-span-1 h-72 rounded-xl border border-border/60 bg-card/50 shadow-xs" />
               </div>
             ) : null}
 

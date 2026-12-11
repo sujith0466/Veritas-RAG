@@ -72,8 +72,12 @@ export function WorkspaceActivityChart({
   }, [points, pathD])
 
   return (
-    <Card className="border border-border/60 bg-card/60 dark:bg-surface/60 backdrop-blur-xl overflow-hidden shadow-sm">
-      <CardHeader className="pb-3 border-b border-border/30">
+    <Card className="relative rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-sky-500/15 to-transparent"
+      />
+      <CardHeader className="pb-3 border-b border-border/40 bg-muted/10">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">

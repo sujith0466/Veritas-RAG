@@ -147,18 +147,18 @@ function KpiCard({
       className="group"
     >
       <Card
-        className={`relative h-full overflow-hidden border border-border/60 bg-card/60 dark:bg-surface/60 backdrop-blur-xl transition-all duration-300 ${accentStyles.border} ${accentStyles.glow}`}
+        className={`relative h-full overflow-hidden rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] transition-all duration-300 ${accentStyles.border} ${accentStyles.glow}`}
       >
         {/* Subtle top accent highlight */}
-        <div className={`h-1 w-full ${accentStyles.bar}`} />
+        <div className={`h-[2px] w-full ${accentStyles.bar}`} />
 
-        <CardContent className="p-5 flex flex-col justify-between h-[calc(100%-4px)] gap-4">
+        <CardContent className="p-5 flex flex-col justify-between h-[calc(100%-2px)] gap-4">
           <div className="flex items-start justify-between gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground/80">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/90">
               {title}
             </span>
             <div
-              className={`p-2 rounded-lg border transition-transform duration-300 group-hover:scale-110 ${accentStyles.iconBg}`}
+              className={`p-2 rounded-xl border shadow-2xs transition-transform duration-300 group-hover:scale-105 ${accentStyles.iconBg}`}
             >
               {icon}
             </div>

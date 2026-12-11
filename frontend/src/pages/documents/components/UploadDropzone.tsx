@@ -100,7 +100,11 @@ export function UploadDropzone({ onUpload, onZipSelect, isUploading, uploadProgr
   }
 
   return (
-    <Card className="p-6 relative overflow-hidden bg-surface-elevated/50 backdrop-blur-md border-border/80">
+    <Card className="p-6 relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/35 via-sky-500/15 to-transparent"
+      />
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
@@ -123,7 +127,7 @@ export function UploadDropzone({ onUpload, onZipSelect, isUploading, uploadProgr
         onClick={() => !isUploading && fileInputRef.current?.click()}
         animate={{ scale: isDragging ? 1.01 : 1, borderColor: isDragging ? 'var(--primary)' : undefined }}
         className={cn(
-          'border-2 border-dashed rounded-lg p-8 text-center transition-all cursor-pointer flex flex-col items-center justify-center min-h-[180px]',
+          'border-2 border-dashed rounded-xl p-8 text-center transition-all cursor-pointer flex flex-col items-center justify-center min-h-[180px]',
           isDragging ? 'border-primary bg-primary/5 shadow-inner' : 'border-border hover:border-primary/50 hover:bg-muted/30',
           isUploading && 'pointer-events-none opacity-60',
         )}

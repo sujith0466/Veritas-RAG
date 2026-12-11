@@ -143,7 +143,7 @@ export function AuditLogsPage() {
       />
 
       {/* Search & Filter Bar */}
-      <div className="space-y-3 bg-card border border-border p-4 rounded-xl shadow-xs">
+      <div className="space-y-3 bg-card/80 backdrop-blur-md border border-border/70 p-4 rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
         <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

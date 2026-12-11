@@ -183,12 +183,12 @@ export function DocumentList({
 
   if (isLoading) {
     return (
-      <Card className="p-6">
+      <Card className="p-6 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md">
         <div className="space-y-4 animate-pulse">
-          <div className="h-6 w-48 bg-muted rounded" />
+          <div className="h-6 w-48 bg-muted rounded-lg" />
           <div className="space-y-2">
             {[...Array(5)].map((_, i) => (
-              <div key={i} className="h-12 w-full bg-muted/60 rounded" />
+              <div key={i} className="h-12 w-full bg-muted/60 rounded-xl" />
             ))}
           </div>
         </div>
@@ -198,7 +198,7 @@ export function DocumentList({
 
   if (documents.length === 0) {
     return (
-      <Card className="p-8">
+      <Card className="p-8 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md">
         <EmptyState
           icon={FileCheck2}
           title="No Knowledge Sources Found"
@@ -210,8 +210,12 @@ export function DocumentList({
 
   return (
     <>
-      <Card className="overflow-hidden border-border/80 shadow-sm">
-        <div className="px-6 py-4 border-b border-border/50 flex flex-wrap items-center justify-between gap-3 bg-surface/50">
+      <Card className="relative overflow-hidden rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/35 via-primary/10 to-transparent"
+        />
+        <div className="px-6 py-4 border-b border-border/40 flex flex-wrap items-center justify-between gap-3 bg-muted/10">
           <div>
             <h3 className="font-semibold text-foreground flex items-center gap-2">
               <Layers className="h-4 w-4 text-primary" />

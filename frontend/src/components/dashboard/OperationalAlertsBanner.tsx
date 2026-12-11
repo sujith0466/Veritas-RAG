@@ -22,15 +22,19 @@ export const OperationalAlertsBanner: React.FC<OperationalAlertsBannerProps> = (
       whileHover={shouldReduceMotion ? undefined : dashboardCardHover}
       className="h-full"
     >
-      <Card className="bg-card/70 backdrop-blur-md border border-border/70 hover:border-border/90 transition-colors duration-200 shadow-sm flex flex-col h-full">
-        <CardHeader className="pb-3 border-b border-border/40">
-          <div className="flex items-center justify-between">
+      <Card className="relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border border-border/70 hover:border-border/95 transition-all duration-200 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col h-full">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-rose-500/35 via-rose-500/10 to-transparent"
+        />
+        <CardHeader className="pb-3 border-b border-border/40 bg-muted/10">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base font-bold flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-rose-400" />
+                <ShieldAlert className="h-4 w-4 text-rose-500 dark:text-rose-400" />
                 Safety & Autonomous Interventions
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-xs mt-0.5">
                 Hallucination prevention aborts, policy blocks, and confidence corrections.
               </CardDescription>
             </div>
@@ -54,7 +58,7 @@ export const OperationalAlertsBanner: React.FC<OperationalAlertsBannerProps> = (
                 initial={shouldReduceMotion ? false : { scale: 0.9, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: 'easeOut' }}
-                className="h-10 w-10 rounded-full bg-emerald-500/10 flex items-center justify-center mb-2.5 text-emerald-400 border border-emerald-500/20"
+                className="h-11 w-11 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-3 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shadow-[0_0_24px_-4px_rgba(16,185,129,0.25)]"
               >
                 <CheckCircle2 className="h-5 w-5" />
               </motion.div>

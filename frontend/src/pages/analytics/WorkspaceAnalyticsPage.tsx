@@ -149,7 +149,15 @@ export function WorkspaceAnalyticsPage() {
 
   return (
     <PageTransition variant="workspace">
-      <div className="container max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8">
+      <div className="relative container max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-8">
+        {/* Subtle Cinematic Command Ambient Aura */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-6 inset-x-0 h-72 overflow-hidden -z-10"
+        >
+          <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+          <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+        </div>
         {/* 1. Header with Context, Time Range Controls, and Refresh */}
         <WorkspaceAnalyticsHeader
           timeRange={timeRange}

@@ -78,7 +78,7 @@ describe('Package 1.3: WorkspaceSelector Component & Switching Workflow', () => 
     vi.mocked(workspaceService.getUserWorkspaces).mockResolvedValue(mockWorkspacesList)
   })
 
-  it('renders active workspace name and authoritative role in trigger button', async () => {
+  it('renders active workspace name without role badge in trigger button', async () => {
     render(
       <MemoryRouter>
         <WorkspaceSelector />
@@ -86,9 +86,10 @@ describe('Package 1.3: WorkspaceSelector Component & Switching Workflow', () => 
     )
 
     await waitFor(() => {
-      expect(screen.getByTestId('workspace-selector-trigger')).toBeInTheDocument()
+      const trigger = screen.getByTestId('workspace-selector-trigger')
+      expect(trigger).toBeInTheDocument()
       expect(screen.getByText('Alpha Corporation')).toBeInTheDocument()
-      expect(screen.getByText('OWNER')).toBeInTheDocument()
+      expect(trigger).not.toHaveTextContent('OWNER')
     })
   })
 

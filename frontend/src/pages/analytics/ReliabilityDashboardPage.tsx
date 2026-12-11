@@ -221,68 +221,83 @@ export function ReliabilityDashboardPage() {
   ]
 
   return (
-    <PageTransition variant="workspace">
+    <PageTransition variant="workspace" className="relative">
+      {/* Subtle Cinematic Command Ambient Aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 inset-x-0 h-72 overflow-hidden -z-10"
+      >
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+        <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+      </div>
+
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <PageHeader
-          title="AI Reliability & Diagnostics Console"
-          description="Authoritative observability into pre-generation confidence, verification telemetry, forensic traces, and pipeline diagnostics."
+      <div className="relative rounded-2xl border border-border/60 bg-card/80 backdrop-blur-md px-5 py-5 sm:px-6 mb-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-primary/15 to-transparent"
         />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <PageHeader
+            title="AI Reliability & Diagnostics Console"
+            description="Authoritative observability into pre-generation confidence, verification telemetry, forensic traces, and pipeline diagnostics."
+          />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Interval Selector */}
-          <div className="flex items-center gap-1 bg-surface/80 p-1 rounded-lg border border-border/60 shadow-sm">
-            {(['hourly', 'daily', 'weekly'] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => handleTimeIntervalChange(t)}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold capitalize transition-colors ${
-                  timeInterval === t
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Interval Selector */}
+            <div className="flex items-center gap-1 bg-background/70 p-1 rounded-xl border border-border/60 shadow-xs">
+              {(['hourly', 'daily', 'weekly'] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => handleTimeIntervalChange(t)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors ${
+                    timeInterval === t
+                      ? 'bg-primary text-primary-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {/* Auto refresh button */}
+            <button
+              onClick={handleAutoRefreshToggle}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all shadow-xs ${
+                autoRefresh
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                  : 'bg-background/70 text-muted-foreground border-border/60 hover:text-foreground'
+              }`}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-spin' : ''}`} />
+              {autoRefresh ? 'Live Sync 15s' : 'Live Sync Off'}
+            </button>
+
+            {/* Manual Refresh */}
+            <button
+              onClick={handleRefreshAll}
+              disabled={isLoading || isRefreshing}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors shadow-xs"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+
+            {/* Export Report Button */}
+            <button
+              onClick={() => setIsExportOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-primary/10 text-primary border border-primary/30 hover:bg-primary hover:text-primary-foreground transition-all shadow-xs"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Export Audit Report
+            </button>
           </div>
-
-          {/* Auto refresh button */}
-          <button
-            onClick={handleAutoRefreshToggle}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-              autoRefresh
-                ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/30'
-                : 'bg-surface text-muted-foreground border-border/60 hover:text-foreground'
-            }`}
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-spin' : ''}`} />
-            {autoRefresh ? 'Live Sync 15s' : 'Live Sync Off'}
-          </button>
-
-          {/* Manual Refresh */}
-          <button
-            onClick={handleRefreshAll}
-            disabled={isLoading || isRefreshing}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 transition-colors shadow-sm"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-
-          {/* Export Report Button */}
-          <button
-            onClick={() => setIsExportOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary/10 text-primary border border-primary/30 hover:bg-primary hover:text-primary-foreground transition-all shadow-sm"
-          >
-            <FileText className="h-3.5 w-3.5" />
-            Export Audit Report
-          </button>
         </div>
       </div>
 
       {/* Navigation Tabs Bar */}
-      <div className="flex items-center border-b border-border/60 mb-6 gap-2">
+      <div className="flex items-center border-b border-border/60 mb-6 gap-2 overflow-x-auto">
         {tabs.map((tab) => {
           const Icon = tab.icon
           const isActive = activeTab === tab.id
@@ -290,7 +305,7 @@ export function ReliabilityDashboardPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer ${
+              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all cursor-pointer whitespace-nowrap rounded-t-lg ${
                 isActive
                   ? 'border-primary text-primary bg-primary/5'
                   : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border/60'

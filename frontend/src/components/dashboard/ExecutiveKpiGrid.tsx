@@ -33,23 +33,31 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
     const width = 80
     const height = 24
 
-    const points = trendPoints
-      .map((p, idx) => {
-        const x = (idx / (trendPoints.length - 1)) * width
-        const y = height - ((p.reliability - minVal) / range) * (height - 4) - 2
-        return `${x.toFixed(1)},${y.toFixed(1)}`
-      })
-      .join(' ')
+    const coords = trendPoints.map((p, idx) => {
+      const x = (idx / (trendPoints.length - 1)) * width
+      const y = height - ((p.reliability - minVal) / range) * (height - 4) - 2
+      return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)) }
+    })
+
+    const points = coords.map((pt) => `${pt.x},${pt.y}`).join(' ')
+    const areaPath = `M ${coords[0].x},${height} L ${coords.map((pt) => `${pt.x},${pt.y}`).join(' L ')} L ${coords[coords.length - 1].x},${height} Z`
 
     return (
       <svg width={width} height={height} className="overflow-visible" aria-hidden="true">
+        <defs>
+          <linearGradient id="kpiSparkFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={areaPath} fill="url(#kpiSparkFill)" className="text-primary" />
         <motion.polyline
           fill="none"
           stroke="currentColor"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="text-primary/80"
+          className="text-primary/85"
           points={points}
           initial={shouldAnimate && !shouldReduceMotion ? { pathLength: 0, opacity: 0 } : false}
           animate={{ pathLength: 1, opacity: 1 }}
@@ -80,12 +88,13 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
         ? `Clarifications: ${kpis.clarification_rate.toFixed(1)}%`
         : 'No queries in window',
       icon: Activity,
-      color: 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20',
+      color: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+      accentTop: 'from-emerald-500/50 via-emerald-500/15 to-transparent',
       valueColor:
         hasQueries && kpis.avg_reliability_score !== null && kpis.avg_reliability_score >= 0.8
-          ? 'text-emerald-400'
+          ? 'text-emerald-600 dark:text-emerald-400'
           : hasQueries
-          ? 'text-amber-400'
+          ? 'text-amber-600 dark:text-amber-400'
           : 'text-muted-foreground',
     },
     {
@@ -101,6 +110,7 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
           : 'Zero query activity recorded',
       icon: FileText,
       color: 'text-champagne bg-champagne/10 border-champagne/20',
+      accentTop: 'from-sky-500/45 via-sky-500/10 to-transparent',
       valueColor: 'text-foreground',
       extra: renderSparkline(),
     },
@@ -123,14 +133,15 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
           ? `Avg: ${Math.round(kpis.avg_latency_ms).toLocaleString()} ms`
           : 'Awaiting telemetry samples',
       icon: Zap,
-      color: 'text-amber-500 bg-amber-500/10 border-amber-500/20',
+      color: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+      accentTop: 'from-amber-500/45 via-amber-500/10 to-transparent',
       valueColor:
         hasQueries && kpis.p95_latency_ms !== null && kpis.p95_latency_ms < 3000
-          ? 'text-emerald-400'
+          ? 'text-emerald-600 dark:text-emerald-400'
           : hasQueries && kpis.p95_latency_ms !== null && kpis.p95_latency_ms < 10000
-          ? 'text-amber-400'
+          ? 'text-amber-600 dark:text-amber-400'
           : hasQueries
-          ? 'text-rose-400'
+          ? 'text-rose-600 dark:text-rose-400'
           : 'text-muted-foreground',
     },
     {
@@ -150,6 +161,7 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
       subtitle: `${kpis.hallucination_prevention_count} safety interventions triggered`,
       icon: ShieldAlert,
       color: 'text-primary bg-primary/10 border-primary/20',
+      accentTop: 'from-primary/50 via-primary/15 to-transparent',
       valueColor: 'text-foreground',
     },
   ]
@@ -166,17 +178,21 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
           key={c.title}
           variants={shouldReduceMotion ? undefined : workspaceCardItemVariants}
           whileHover={shouldReduceMotion ? undefined : dashboardCardHover}
-          className="h-full"
+          className="h-full group"
         >
           <Card
-            className="relative overflow-hidden bg-card/70 backdrop-blur-md border border-border/70 hover:border-border/90 hover:shadow-xs transition-all duration-200 h-full"
+            className="relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border border-border/70 hover:border-border/95 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] hover:shadow-[0_4px_12px_rgba(15,23,42,0.05),0_14px_28px_-12px_rgba(15,23,42,0.12)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] transition-all duration-200 h-full"
           >
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r ${c.accentTop}`}
+            />
             <CardContent className="p-5">
               <div className="flex items-center justify-between pb-3">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {c.title}
                 </span>
-                <div className={`p-2 rounded-lg border ${c.color}`}>
+                <div className={`p-2 rounded-xl border ${c.color} shadow-2xs`}>
                   <c.icon className="h-4 w-4" />
                 </div>
               </div>
@@ -188,7 +204,7 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
                 {c.extra && <div className="shrink-0">{c.extra}</div>}
               </div>
 
-              <p className="text-xs text-muted-foreground mt-2 truncate font-medium">
+              <p className="text-xs text-muted-foreground mt-2.5 truncate font-medium">
                 {c.subtitle}
               </p>
             </CardContent>

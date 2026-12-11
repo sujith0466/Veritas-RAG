@@ -76,12 +76,11 @@ export function WorkspaceSelector() {
     }
   }
 
-  // Active workspace name and role
+  // Active workspace name
   const activeMembership = memberships.find(
     (m) => m.workspace_id === currentWorkspace?.id || m.is_active_context
   )
   const activeName = currentWorkspace?.name || activeMembership?.name || 'Select Workspace'
-  const activeRole = (activeMembership?.role || user?.role || '').toUpperCase()
 
   return (
     <DropdownMenu.Root open={isOpen} onOpenChange={setIsOpen}>
@@ -95,14 +94,6 @@ export function WorkspaceSelector() {
         >
           <Building2 className="h-4 w-4 shrink-0 text-primary" />
           <span className="truncate font-semibold text-left">{activeName}</span>
-          {activeRole && (
-            <Badge
-              variant="outline"
-              className="hidden lg:inline-flex px-1.5 py-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground border-border/60"
-            >
-              {activeRole}
-            </Badge>
-          )}
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground ml-auto group-hover:text-foreground transition-colors" />
         </button>
       </DropdownMenu.Trigger>

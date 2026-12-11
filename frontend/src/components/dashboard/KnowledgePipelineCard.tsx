@@ -24,15 +24,19 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
       whileHover={shouldReduceMotion ? undefined : dashboardCardHover}
       className="h-full"
     >
-      <Card className="bg-card/70 backdrop-blur-md border border-border/70 hover:border-border/90 transition-colors duration-200 shadow-sm flex flex-col h-full">
-        <CardHeader className="pb-3 border-b border-border/40">
-          <div className="flex items-center justify-between">
+      <Card className="relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border border-border/70 hover:border-border/95 transition-all duration-200 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col h-full">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-primary/10 to-transparent"
+        />
+        <CardHeader className="pb-3 border-b border-border/40 bg-muted/10">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <Database className="h-4 w-4 text-primary" />
                 Knowledge Base & Vector Sync Health
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-xs mt-0.5">
                 Document ingestion pipeline volume, chunk indexation, and vector status.
               </CardDescription>
             </div>
@@ -40,7 +44,7 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
               variant="ghost"
               size="sm"
               onClick={() => navigate('/documents')}
-              className="group text-xs text-primary hover:text-primary/80 gap-1 h-7 px-2 shrink-0 transition-colors"
+              className="group text-xs text-primary hover:text-primary/80 gap-1 h-7 px-2.5 rounded-lg shrink-0 transition-colors"
             >
               Manage Docs
               <ArrowUpRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform duration-150" />
@@ -51,7 +55,7 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
         <CardContent className="p-4 flex-1 flex flex-col justify-between space-y-4">
           {/* Knowledge Metrics Grid (Responsive 2x2 layout in balanced analytical card) */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 hover:border-border hover:bg-background/80 transition-all duration-150 text-xs">
+            <div className="p-3 rounded-xl bg-background/60 border border-border/50 hover:border-border/80 hover:bg-background/85 transition-all duration-150 text-xs shadow-2xs">
               <span className="text-[10px] uppercase font-semibold text-muted-foreground flex items-center gap-1 mb-1 tracking-wider">
                 <FileText className="h-3 w-3 text-muted-foreground" />
                 Documents
@@ -59,12 +63,12 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
               <span className="font-mono font-bold text-lg text-foreground block tabular-nums">
                 {isLoading ? '...' : knowledge.total_documents.toLocaleString()}
               </span>
-              <span className="text-[10px] text-emerald-400 font-medium">
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
                 {knowledge.processed_documents} ready
               </span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 hover:border-border hover:bg-background/80 transition-all duration-150 text-xs">
+            <div className="p-3 rounded-xl bg-background/60 border border-border/50 hover:border-border/80 hover:bg-background/85 transition-all duration-150 text-xs shadow-2xs">
               <span className="text-[10px] uppercase font-semibold text-muted-foreground flex items-center gap-1 mb-1 tracking-wider">
                 <Layers className="h-3 w-3 text-muted-foreground" />
                 Chunks
@@ -75,7 +79,7 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
               <span className="text-[10px] text-muted-foreground">Indexed fragments</span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 hover:border-border hover:bg-background/80 transition-all duration-150 text-xs">
+            <div className="p-3 rounded-xl bg-background/60 border border-border/50 hover:border-border/80 hover:bg-background/85 transition-all duration-150 text-xs shadow-2xs">
               <span className="text-[10px] uppercase font-semibold text-muted-foreground flex items-center gap-1 mb-1 tracking-wider">
                 <HardDrive className="h-3 w-3 text-muted-foreground" />
                 Embeddings
@@ -83,10 +87,10 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
               <span className="font-mono font-bold text-lg text-foreground block tabular-nums">
                 {isLoading ? '...' : knowledge.total_embeddings.toLocaleString()}
               </span>
-              <span className="text-[10px] text-emerald-400 font-medium">Dense vectors</span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Dense vectors</span>
             </div>
 
-            <div className="p-2.5 rounded-lg bg-background/50 border border-border/50 hover:border-border hover:bg-background/80 transition-all duration-150 text-xs">
+            <div className="p-3 rounded-xl bg-background/60 border border-border/50 hover:border-border/80 hover:bg-background/85 transition-all duration-150 text-xs shadow-2xs">
               <span className="text-[10px] uppercase font-semibold text-muted-foreground flex items-center gap-1 mb-1 tracking-wider">
                 <Database className="h-3 w-3 text-primary" />
                 Cluster Parity

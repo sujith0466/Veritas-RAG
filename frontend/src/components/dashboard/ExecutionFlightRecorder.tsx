@@ -79,15 +79,19 @@ export const ExecutionFlightRecorder: React.FC<ExecutionFlightRecorderProps> = (
   }
 
   return (
-    <Card className="bg-card/70 backdrop-blur-md border border-border/70 hover:border-border/90 transition-all duration-200 shadow-sm flex flex-col">
-      <CardHeader className="pb-3 border-b border-border/40">
+    <Card className="relative overflow-hidden rounded-2xl bg-card/80 backdrop-blur-md border border-border/70 hover:border-border/95 transition-all duration-200 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)] flex flex-col">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/35 via-sky-500/15 to-transparent"
+      />
+      <CardHeader className="pb-3.5 border-b border-border/40 bg-muted/10">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <Activity className="h-4 w-4 text-primary" />
               AI Execution Flight Recorder & Audit Ledger
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-xs mt-0.5">
               Forensic ledger of every query execution, self-correction attempt, and latency footprint.
             </CardDescription>
           </div>
@@ -95,22 +99,22 @@ export const ExecutionFlightRecorder: React.FC<ExecutionFlightRecorderProps> = (
           {/* Search Bar & Filter Options */}
           <div className="flex items-center gap-2 flex-wrap">
             <div className="relative min-w-[200px] sm:min-w-[260px]">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
               <input
                 type="text"
                 placeholder="Search queries by text..."
                 value={search}
                 onChange={(e) => onSearchChange(e.target.value)}
-                className="w-full bg-background/60 border border-border/60 rounded-lg pl-8 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/60 transition-colors"
+                className="w-full bg-background/70 border border-border/60 rounded-xl pl-8.5 pr-3 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/60 transition-colors shadow-2xs"
               />
             </div>
 
-            <div className="flex items-center bg-background/60 hover:bg-background/80 border border-border/60 hover:border-border rounded-lg p-1 text-xs transition-colors">
-              <Filter className="h-3 w-3 text-muted-foreground ml-1.5 mr-1" />
+            <div className="flex items-center bg-background/70 hover:bg-background/90 border border-border/60 hover:border-border rounded-xl p-1 text-xs transition-colors shadow-2xs">
+              <Filter className="h-3 w-3 text-muted-foreground ml-2 mr-1" />
               <select
                 value={statusFilter}
                 onChange={(e) => onStatusFilterChange(e.target.value)}
-                className="bg-transparent text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50 rounded cursor-pointer pr-1 [color-scheme:light] dark:[color-scheme:dark]"
+                className="bg-transparent text-foreground text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary/50 rounded cursor-pointer pr-1.5 [color-scheme:light] dark:[color-scheme:dark]"
                 aria-label="Filter by outcome"
               >
                 {STATUS_FILTERS.map((f) => (
@@ -147,14 +151,14 @@ export const ExecutionFlightRecorder: React.FC<ExecutionFlightRecorderProps> = (
           <div className="overflow-x-auto">
             <table className="w-full caption-bottom text-sm">
               <TableHeader>
-                <TableRow className="hover:bg-transparent border-b border-border/40">
-                  <TableHead className="w-[38%] font-semibold text-xs text-muted-foreground">Query Text</TableHead>
-                  <TableHead className="font-semibold text-xs text-muted-foreground">Outcome</TableHead>
-                  <TableHead className="font-semibold text-xs text-muted-foreground">Reliability</TableHead>
-                  <TableHead className="font-semibold text-xs text-muted-foreground">Latency</TableHead>
-                  <TableHead className="font-semibold text-xs text-muted-foreground">Retries</TableHead>
-                  <TableHead className="text-right font-semibold text-xs text-muted-foreground">Timestamp</TableHead>
-                  <TableHead className="text-right font-semibold text-xs text-muted-foreground">Forensics</TableHead>
+                <TableRow className="hover:bg-transparent border-b border-border/50 bg-muted/25">
+                  <TableHead className="w-[38%] font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Query Text</TableHead>
+                  <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Outcome</TableHead>
+                  <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Reliability</TableHead>
+                  <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Latency</TableHead>
+                  <TableHead className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Retries</TableHead>
+                  <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Timestamp</TableHead>
+                  <TableHead className="text-right font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">Forensics</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

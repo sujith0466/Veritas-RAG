@@ -154,28 +154,42 @@ export function KnowledgeIntelligenceDashboardPage() {
   const isSyncing = data?.parity_audit_status?.includes('SYNCING')
 
   return (
-    <PageTransition variant="workspace">
+    <PageTransition variant="workspace" className="relative">
+      {/* Subtle Cinematic Command Ambient Aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 inset-x-0 h-72 overflow-hidden -z-10"
+      >
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+        <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+      </div>
+
       {/* Top Header & Global Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <PageHeader
-              title="Knowledge Intelligence Dashboard"
-              description="Autonomous observability across document ingestion, semantic chunking, embedding token budgets, and Qdrant vector cluster health."
-            />
-          </div>
-          {data?.tenant_id && (
-            <div className="flex items-center gap-2 mt-2">
-              <span className="text-xs font-mono text-muted-foreground bg-muted/50 border border-border/60 px-2 py-0.5 rounded">
-                Workspace ID: {data.tenant_id}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Activity className="h-3 w-3 text-primary animate-pulse" />
-                Live Cluster Monitoring
-              </span>
+      <div className="relative rounded-2xl border border-border/60 bg-card/80 backdrop-blur-md px-5 py-5 sm:px-6 mb-8 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-primary/15 to-transparent"
+        />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 mb-1">
+              <PageHeader
+                title="Knowledge Intelligence Dashboard"
+                description="Autonomous observability across document ingestion, semantic chunking, embedding token budgets, and Qdrant vector cluster health."
+              />
             </div>
-          )}
-        </div>
+            {data?.tenant_id && (
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <span className="text-xs font-mono text-muted-foreground bg-background/70 border border-border/60 px-2.5 py-0.5 rounded-lg">
+                  Workspace ID: {data.tenant_id}
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-full">
+                  <Activity className="h-3 w-3 animate-pulse" />
+                  Live Cluster Monitoring
+                </span>
+              </div>
+            )}
+          </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           <Button
@@ -204,11 +218,12 @@ export function KnowledgeIntelligenceDashboardPage() {
             disabled={!data || isLoading}
             variant="outline"
             size="sm"
-            className="text-primary hover:text-primary hover:bg-primary-subtle border-primary-subtle"
+            className="rounded-xl text-primary hover:text-primary hover:bg-primary-subtle border-primary-subtle"
           >
             <Download className="mr-2 h-3.5 w-3.5" />
             Export Health Audit
           </Button>
+        </div>
         </div>
       </div>
 
@@ -259,7 +274,8 @@ export function KnowledgeIntelligenceDashboardPage() {
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
           >
             {/* Card 1: Documents & Health */}
-            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="shadow-card border-border/50 bg-card/60 backdrop-blur-sm transition-colors hover:border-border/80">
+            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md transition-all hover:border-border/95">
+              <div aria-hidden="true" className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-primary/50 via-primary/15 to-transparent" />
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Documents Ingestion & Pass Rate
@@ -316,7 +332,7 @@ export function KnowledgeIntelligenceDashboardPage() {
             </MotionCard>
 
             {/* Card 2: Knowledge Chunks */}
-            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="shadow-card border-border/50 bg-card/60 backdrop-blur-sm transition-colors hover:border-border/80">
+            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md transition-all hover:border-border/95">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Knowledge Chunks
@@ -347,7 +363,7 @@ export function KnowledgeIntelligenceDashboardPage() {
             </MotionCard>
 
             {/* Card 3: Vector Embeddings & Token Budget */}
-            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="shadow-card border-border/50 bg-card/60 backdrop-blur-sm transition-colors hover:border-border/80">
+            <MotionCard variants={shouldReduceMotion ? undefined : workspaceCardItemVariants} className="relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md transition-all hover:border-border/95">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Vector Embeddings & Tokens
@@ -384,7 +400,7 @@ export function KnowledgeIntelligenceDashboardPage() {
             </MotionCard>
 
             {/* Card 4: Qdrant Cluster Parity */}
-            <MotionCard variants={workspaceCardItemVariants} className="shadow-card border-border/50 bg-card/60 backdrop-blur-sm transition-colors hover:border-border/80">
+            <MotionCard variants={workspaceCardItemVariants} className="relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md transition-all hover:border-border/95">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                   Qdrant Vector Parity
@@ -547,7 +563,7 @@ export function KnowledgeIntelligenceDashboardPage() {
             className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6"
           >
             {/* Strategy Breakdown Card */}
-            <MotionCard variants={workspaceCardItemVariants} className="lg:col-span-6 shadow-card border-border/50 bg-card/60 backdrop-blur-sm flex flex-col">
+            <MotionCard variants={workspaceCardItemVariants} className="lg:col-span-6 relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md flex flex-col">
               <CardHeader className="border-b border-border/40 pb-4 shrink-0">
                 <CardTitle className="flex items-center justify-between">
                   <span className="text-base font-bold">Semantic Strategy Distribution</span>
@@ -618,7 +634,7 @@ export function KnowledgeIntelligenceDashboardPage() {
             </MotionCard>
 
             {/* Pipeline Stage Benchmarks */}
-            <MotionCard variants={workspaceCardItemVariants} className="lg:col-span-6 shadow-card border-border/50 bg-card/60 backdrop-blur-sm flex flex-col">
+            <MotionCard variants={workspaceCardItemVariants} className="lg:col-span-6 relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md flex flex-col">
               <CardHeader className="border-b border-border/40 pb-4 shrink-0">
                 <CardTitle className="flex items-center justify-between">
                   <span className="text-base font-bold">Ingestion Pipeline SLA Benchmarks</span>
@@ -691,7 +707,7 @@ export function KnowledgeIntelligenceDashboardPage() {
 
           {/* Section: Recent Cluster Health & Parity Audits */}
           <motion.div variants={workspaceCardItemVariants} initial="hidden" animate="visible">
-            <Card className="shadow-card border-border/50 bg-card/60 backdrop-blur-sm">
+            <Card className="relative overflow-hidden rounded-2xl shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] border-border/70 bg-card/80 backdrop-blur-md">
               <CardHeader className="border-b border-border/40 pb-4">
                 <div className="flex items-center justify-between">
                   <div>

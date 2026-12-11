@@ -85,7 +85,7 @@ export function PlatformAdminPage() {
           animate={shouldReduceMotion ? false : { opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
         >
-          <Card className="p-5 border border-border/80 shadow-xs flex flex-col justify-between hover:border-border transition-colors">
+          <Card className="p-5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col justify-between hover:border-border/95 transition-all">
             <span className="text-2xs font-semibold text-muted-foreground uppercase tracking-wider font-mono flex items-center gap-2">
               <Database className="h-4 w-4 text-primary" /> Active Workspaces
             </span>
@@ -101,7 +101,7 @@ export function PlatformAdminPage() {
           animate={shouldReduceMotion ? false : { opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.05 }}
         >
-          <Card className="p-5 border border-border/80 shadow-xs flex flex-col justify-between hover:border-border transition-colors">
+          <Card className="p-5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col justify-between hover:border-border/95 transition-all">
             <span className="text-2xs font-semibold text-muted-foreground uppercase tracking-wider font-mono flex items-center gap-2">
               <Users className="h-4 w-4 text-indigo-400" /> Global Users
             </span>
@@ -117,7 +117,7 @@ export function PlatformAdminPage() {
           animate={shouldReduceMotion ? false : { opacity: 1, y: 0 }}
           transition={{ duration: 0.25, delay: 0.1 }}
         >
-          <Card className="p-5 border border-border/80 shadow-xs flex flex-col justify-between hover:border-border transition-colors">
+          <Card className="p-5 rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] flex flex-col justify-between hover:border-border/95 transition-all">
             <span className="text-2xs font-semibold text-muted-foreground uppercase tracking-wider font-mono flex items-center gap-2">
               <Activity className="h-4 w-4 text-emerald-400" /> Platform Queries
             </span>

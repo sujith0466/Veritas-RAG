@@ -12,6 +12,7 @@ export function DashboardLayout() {
   const [isIndexing, setIsIndexing] = useState(false)
   const [docStats, setDocStats] = useState({ total: 0, processed: 0 })
   const isChatRoute = location.pathname.startsWith('/chat')
+  const isAdminRoute = location.pathname.startsWith('/admin')
 
   useEffect(() => {
     if (location.pathname && !location.pathname.startsWith('/auth')) {
@@ -109,9 +110,20 @@ export function DashboardLayout() {
             "flex-1 overflow-x-hidden bg-transparent",
             isChatRoute
               ? "flex flex-col min-h-0 overflow-hidden p-0"
+              : isAdminRoute
+              ? "overflow-y-auto px-2 py-3 sm:px-4 lg:px-5"
               : "overflow-y-auto px-4 py-6 sm:px-6 lg:px-8"
           )}>
-            <div className={cn("mx-auto w-full", isChatRoute ? "h-full flex flex-col min-h-0 max-w-full" : "max-w-7xl")}>
+            <div
+              className={cn(
+                "mx-auto w-full",
+                isChatRoute
+                  ? "h-full flex flex-col min-h-0 max-w-full"
+                  : isAdminRoute
+                  ? "max-w-full"
+                  : "max-w-7xl"
+              )}
+            >
               <Outlet />
             </div>
           </main>

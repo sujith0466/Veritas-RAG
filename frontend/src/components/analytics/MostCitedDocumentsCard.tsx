@@ -36,8 +36,9 @@ export function MostCitedDocumentsCard({ startTime, endTime }: MostCitedDocument
       transition={{ duration: shouldReduceMotion ? 0.1 : 0.35, delay: 0.2 }}
       className="h-full"
     >
-      <Card className="h-full flex flex-col border border-border/60 bg-card/60 dark:bg-surface/60 backdrop-blur-xl overflow-hidden shadow-sm hover:border-border transition-colors">
-        <CardHeader className="pb-3 border-b border-border/30">
+      <Card className="relative h-full flex flex-col rounded-2xl border border-border/70 bg-card/80 backdrop-blur-md overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)] hover:border-border/95 transition-all">
+        <div aria-hidden="true" className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-champagne/50 via-champagne/15 to-transparent" />
+        <CardHeader className="pb-3 border-b border-border/40 bg-muted/10">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-champagne/10 text-champagne border border-champagne/20">

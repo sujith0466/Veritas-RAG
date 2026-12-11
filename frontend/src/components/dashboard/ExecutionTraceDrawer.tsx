@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   X,
   Copy,
@@ -24,6 +25,7 @@ export const ExecutionTraceDrawer: React.FC<ExecutionTraceDrawerProps> = ({
   queryId,
   onClose,
 }) => {
+  const shouldReduceMotion = useReducedMotion()
   const [trace, setTrace] = useState<QueryExecutionTraceDTO | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,15 +81,21 @@ export const ExecutionTraceDrawer: React.FC<ExecutionTraceDrawerProps> = ({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-background/80 backdrop-blur-sm transition-opacity"
+    <motion.div
+      initial={shouldReduceMotion ? false : { opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.18, ease: 'easeOut' }}
+      className="fixed inset-0 z-50 flex justify-end bg-background/80 backdrop-blur-sm"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Execution Trace Forensics"
     >
-      <div
-        className="w-full max-w-xl bg-card border-l border-border shadow-2xl flex flex-col h-full overflow-hidden"
+      <motion.div
+        initial={shouldReduceMotion ? false : { x: 40, opacity: 0 }}
+        animate={{ x: 0, opacity: 1 }}
+        transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        className="w-full max-w-xl bg-card border-l border-border/80 shadow-2xl flex flex-col h-full overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
@@ -322,7 +330,7 @@ export const ExecutionTraceDrawer: React.FC<ExecutionTraceDrawerProps> = ({
             </>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }

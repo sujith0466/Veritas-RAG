@@ -341,34 +341,49 @@ export function DocumentsPage() {
   ]
 
   return (
-    <PageTransition variant="workspace" className="space-y-8 pb-12">
-      <PageHeader
-        title="Document Intelligence & Knowledge Store"
-        description="Enterprise-grade document ingestion, OCR density extraction, vector sync, resilient retry, and lifecycle management."
-        actions={
-          <div className="flex items-center gap-2">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setIsAddWebsiteOpen(true)}
-              className="flex items-center gap-1.5 shadow-sm"
-            >
-              <Globe className="h-3.5 w-3.5" />
-              Add Website
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => fetchDocuments()}
-              isLoading={isLoading}
-              className="flex items-center gap-1.5 shadow-sm"
-            >
-              {!isLoading && <RefreshCw className="h-3.5 w-3.5" />}
-              Refresh Registry
-            </Button>
-          </div>
-        }
-      />
+    <PageTransition variant="workspace" className="relative space-y-6 pb-12">
+      {/* Subtle Cinematic Command Ambient Aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-6 inset-x-0 h-72 overflow-hidden -z-10"
+      >
+        <div className="absolute -top-24 left-1/4 w-[420px] h-[240px] rounded-full bg-primary/[0.06] blur-[90px]" />
+        <div className="absolute -top-20 right-1/4 w-[360px] h-[220px] rounded-full bg-sky-500/[0.045] blur-[90px]" />
+      </div>
+
+      <div className="relative rounded-2xl border border-border/60 bg-card/80 backdrop-blur-md px-5 py-5 sm:px-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_12px_-4px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-primary/40 via-primary/15 to-transparent"
+        />
+        <PageHeader
+          title="Document Intelligence & Knowledge Store"
+          description="Enterprise-grade document ingestion, OCR density extraction, vector sync, resilient retry, and lifecycle management."
+          actions={
+            <div className="flex items-center gap-2">
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setIsAddWebsiteOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl shadow-sm"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                Add Website
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fetchDocuments()}
+                isLoading={isLoading}
+                className="flex items-center gap-1.5 rounded-xl shadow-sm"
+              >
+                {!isLoading && <RefreshCw className="h-3.5 w-3.5" />}
+                Refresh Registry
+              </Button>
+            </div>
+          }
+        />
+      </div>
 
       {/* Upload Dropzone */}
       <UploadDropzone
@@ -434,7 +449,7 @@ export function DocumentsPage() {
 
       {/* Filter Bar, Search Input & Document Registry Table */}
       <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-surface rounded-xl border border-border/70 shadow-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-card/80 backdrop-blur-md rounded-2xl border border-border/70 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_20px_-12px_rgba(15,23,42,0.08)] dark:shadow-[0_2px_10px_-4px_rgba(0,0,0,0.4)]">
           {/* Status Filters */}
           <div className="flex flex-wrap items-center gap-1.5">
             <Filter className="h-4 w-4 text-muted-foreground mr-1" />

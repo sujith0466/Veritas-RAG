@@ -62,29 +62,43 @@ describe('Admin Portal UI/UX Modernization (ADMIN-05)', () => {
   })
 
   describe('AdminLayout Modern Shell & Responsive Navigation', () => {
-    it('renders workspace identity card and persistent sidebar navigation links', () => {
+    it('renders workspace identity card, Control Plane label without LIVE indicator, compact dropdown navigation, and omits Back to Workspace', () => {
       render(
         <MemoryRouter initialEntries={['/admin/workspace']}>
           <Routes>
             <Route path="/admin" element={<AdminLayout />}>
               <Route path="workspace" element={<div data-testid="child-page">Workspace Content</div>} />
+              <Route path="members" element={<div data-testid="members-page">Members Content</div>} />
             </Route>
           </Routes>
         </MemoryRouter>
       )
 
-      // Workspace card in sidebar
+      // Workspace card in sidebar & Control Plane label without LIVE indicator
       expect(screen.getByText('Veritas AI Labs')).toBeInTheDocument()
       expect(screen.getByText('OWNER')).toBeInTheDocument()
+      expect(screen.getByText('Control Plane')).toBeInTheDocument()
+      expect(screen.queryByText('LIVE')).not.toBeInTheDocument()
 
-      // Primary navigation links in desktop sidebar
-      expect(screen.getByRole('link', { name: /Workspace Settings/i })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: /Members & Access/i })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: /Resource & Governance/i })).toBeInTheDocument()
-      expect(screen.getByRole('link', { name: /Audit Ledger/i })).toBeInTheDocument()
+      // Back to Workspace button removed from desktop sidebar
+      expect(screen.queryByText(/Back to Workspace/i)).not.toBeInTheDocument()
 
-      // Active child route
-      expect(screen.getByTestId('child-page')).toBeInTheDocument()
+      // Compact dropdown trigger shows active section dynamically
+      const trigger = screen.getByRole('button', { name: /Administration section: Workspace Settings/i })
+      expect(trigger).toHaveAttribute('aria-expanded', 'false')
+      fireEvent.click(trigger)
+      expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+      // Four Admin Portal options appear inside listbox
+      expect(screen.getByRole('option', { name: /Workspace Settings/i })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: /Members & Access/i })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: /Resource & Governance/i })).toBeInTheDocument()
+      expect(screen.getByRole('option', { name: /Audit Ledger/i })).toBeInTheDocument()
+
+      // Selecting Members & Access navigates and updates selector label
+      fireEvent.click(screen.getByRole('option', { name: /Members & Access/i }))
+      expect(screen.getByTestId('members-page')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Administration section: Members & Access/i })).toBeInTheDocument()
     })
 
     it('toggles mobile navigation drawer sheet with accessible attributes', () => {
@@ -108,7 +122,7 @@ describe('Admin Portal UI/UX Modernization (ADMIN-05)', () => {
       expect(screen.getByText(/Exit to Main Dashboard/i)).toBeInTheDocument()
     })
 
-    it('exposes Platform Admin nav item when user possesses platform_admin role', () => {
+    it('exposes Platform Admin nav item in dropdown when user possesses platform_admin role', () => {
       useAuthStore.setState({
         user: {
           id: 'u-sys-admin',
@@ -130,7 +144,8 @@ describe('Admin Portal UI/UX Modernization (ADMIN-05)', () => {
         </MemoryRouter>
       )
 
-      expect(screen.getByRole('link', { name: /Platform Admin/i })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: /Administration section: Workspace Settings/i }))
+      expect(screen.getByRole('option', { name: /Platform Admin/i })).toBeInTheDocument()
     })
   })
 
