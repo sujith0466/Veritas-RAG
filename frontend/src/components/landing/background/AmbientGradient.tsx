@@ -1,47 +1,63 @@
-import { motion, useReducedMotion } from 'framer-motion'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
+import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 
 /**
  * AmbientGradient — very soft, subtle radial gradients for a premium minimal background.
- * Opacities are kept extremely low (2-4%) so they don't distract from hero content.
+ * Responds to overall page scroll progress on desktop so ambient lighting evolves
+ * continuously rather than restarting per section.
  */
 export function AmbientGradient({ paused = false }: { paused?: boolean }) {
   const shouldReduceMotion = useReducedMotion()
-  const freezeAnimation = Boolean(shouldReduceMotion || paused)
+  const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
+  const freezeAnimation = Boolean(shouldReduceMotion || prefersReducedMotion || paused || !isDesktop)
+
+  const { scrollYProgress } = useScroll()
+  const smoothScroll = useSpring(scrollYProgress, {
+    stiffness: 90,
+    damping: 26,
+    mass: 0.8,
+    restDelta: 0.001,
+  })
+
+  const tealX = useTransform(smoothScroll, [0, 0.35, 0.7, 1], [0, 70, -35, 25])
+  const tealY = useTransform(smoothScroll, [0, 0.35, 0.7, 1], [0, 90, 30, -45])
+  const indigoX = useTransform(smoothScroll, [0, 0.35, 0.7, 1], [0, -65, 45, -25])
+  const indigoY = useTransform(smoothScroll, [0, 0.35, 0.7, 1], [0, -75, 50, -20])
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-      {/* Very soft teal glow — top left */}
+      {/* Very soft teal glow — evolves gently with page scroll */}
       <motion.div
+        style={freezeAnimation ? undefined : { x: tealX, y: tealY }}
         animate={
           freezeAnimation
             ? { opacity: 0.03 }
             : {
-                opacity: [0.02, 0.04, 0.02],
+                opacity: [0.025, 0.045, 0.025],
                 scale: [1, 1.05, 1],
-                x: [0, 15, 0],
-                y: [0, -15, 0],
               }
         }
         transition={{ duration: 25, repeat: Infinity, ease: 'easeInOut' }}
         className="absolute -top-[10%] -left-[5%] w-[60vw] h-[60vh] rounded-full blur-[120px]"
-        style={{ background: 'hsl(175 84% 26%)' }}
+        {...({ style: { background: 'hsl(175 84% 26%)', ...(freezeAnimation ? {} : { x: tealX, y: tealY }) } } as any)}
       />
 
-      {/* Very soft blue/indigo glow — bottom right */}
+      {/* Very soft blue/indigo glow — counter-drifts with page scroll */}
       <motion.div
         animate={
           freezeAnimation
             ? { opacity: 0.02 }
             : {
-                opacity: [0.015, 0.035, 0.015],
-                scale: [1, 1.08, 1],
-                x: [0, -20, 0],
-                y: [0, 20, 0],
+                opacity: [0.018, 0.038, 0.018],
+                scale: [1, 1.07, 1],
               }
         }
         transition={{ duration: 30, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
         className="absolute -bottom-[10%] -right-[5%] w-[60vw] h-[60vh] rounded-full blur-[140px]"
-        style={{ background: 'hsl(245 60% 55%)' }}
+        style={{
+          background: 'hsl(245 60% 55%)',
+          ...(freezeAnimation ? {} : { x: indigoX, y: indigoY }),
+        }}
       />
     </div>
   )

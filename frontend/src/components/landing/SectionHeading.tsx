@@ -1,4 +1,6 @@
-import { motion } from 'framer-motion'
+import { useRef } from 'react'
+import { motion, useInView, useReducedMotion } from 'framer-motion'
+import { useLayeredViewportPrefs, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 import { cn } from '@/utils/cn'
 
 interface SectionHeadingProps {
@@ -9,23 +11,40 @@ interface SectionHeadingProps {
 }
 
 export function SectionHeading({ title, subtitle, align = 'center', className }: SectionHeadingProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const isInView = useInView(containerRef, { once: true, amount: 0.05 })
+  const shouldReduceMotion = useReducedMotion()
+  const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
+  const isFastScrolling = useScrollVelocity()
+  const skipMotion = Boolean(shouldReduceMotion || prefersReducedMotion || isFastScrolling || !isDesktop)
+  const revealed = skipMotion || isInView
+
   return (
-    <div className={cn("space-y-4 max-w-3xl", align === 'center' ? 'mx-auto text-center' : 'text-left', className)}>
+    <div
+      ref={containerRef}
+      className={cn("space-y-4 max-w-3xl", align === 'center' ? 'mx-auto text-center' : 'text-left', className)}
+    >
       <motion.h2
-        initial={{ opacity: 0, y: 20 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, margin: "-100px" }}
-        transition={{ duration: 0.5, ease: 'easeOut' }}
+        initial={skipMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+        animate={revealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+        transition={
+          skipMotion
+            ? { duration: 0 }
+            : { duration: 0.5, ease: [0.16, 1, 0.3, 1] }
+        }
         className="text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-foreground"
       >
         {title}
       </motion.h2>
       {subtitle && (
         <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.5, ease: 'easeOut', delay: 0.1 }}
+          initial={skipMotion ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+          animate={revealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+          transition={
+            skipMotion
+              ? { duration: 0 }
+              : { duration: 0.45, ease: [0.16, 1, 0.3, 1], delay: 0.08 }
+          }
           className="text-lg md:text-xl text-muted-foreground leading-relaxed"
         >
           {subtitle}

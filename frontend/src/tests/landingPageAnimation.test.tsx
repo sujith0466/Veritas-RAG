@@ -7,6 +7,12 @@ import { WhyRaguard } from '@/pages/landing/sections/WhyRaguard'
 import { UseCases } from '@/pages/landing/sections/UseCases'
 import { LandingPage } from '@/pages/landing/LandingPage'
 import { LayeredSection } from '@/pages/landing/components/LayeredSection'
+import { ArchitecturalPipeline } from '@/components/landing/background/ArchitecturalPipeline'
+import { SectionMidgroundAtmosphere } from '@/components/landing/background/SectionMidgroundAtmosphere'
+import { SectionHeading } from '@/components/landing/SectionHeading'
+import { CoreFeatures } from '@/pages/landing/sections/CoreFeatures'
+import { FinalCTA } from '@/pages/landing/sections/FinalCTA'
+import { ScrollVelocityProvider, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 
 function mockViewport(isDesktop: boolean, innerHeight = 900, prefersReducedMotion = false) {
   Object.defineProperty(window, 'innerHeight', {
@@ -294,5 +300,157 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
     expect(layer.getAttribute('data-layer-mode')).toBe('flow')
     expect(layer.style.position).toBe('relative')
     expect(screen.getByText('Reduced Motion Content')).toBeInTheDocument()
+  })
+
+  it('ScrollVelocityProvider detects first-frame fast flick after idle, ignores slow scroll, and resets after idle', async () => {
+    mockViewport(true, 900, false)
+    let rafCallback: FrameRequestCallback | null = null
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      rafCallback = cb
+      return 1
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
+
+    function VelocityProbe() {
+      const fast = useScrollVelocity()
+      return <div data-testid="vel-probe">{fast ? 'fast' : 'normal'}</div>
+    }
+
+    await act(async () => {
+      render(
+        <ScrollVelocityProvider>
+          <VelocityProbe />
+        </ScrollVelocityProvider>
+      )
+    })
+
+    expect(screen.getByTestId('vel-probe').textContent).toBe('normal')
+
+    // Slow scroll after long idle should NOT trigger fast-scroll state
+    await act(async () => {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 12 })
+      fireEvent.scroll(window)
+      rafCallback?.(5000)
+    })
+    expect(screen.getByTestId('vel-probe').textContent).toBe('normal')
+
+    // Wait past IDLE_RESET_MS (140ms) then simulate a single-frame 55px flick (~3.4 px/ms)
+    await act(async () => {
+      vi.advanceTimersByTime(200)
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 67 })
+      fireEvent.scroll(window)
+      rafCallback?.(10000)
+    })
+    expect(screen.getByTestId('vel-probe').textContent).toBe('fast')
+
+    // Idle reset restores normal state
+    await act(async () => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(screen.getByTestId('vel-probe').textContent).toBe('normal')
+  })
+
+  it('LayeredSection shares matchMedia listeners and cleans up observers on unmount', async () => {
+    mockViewport(true, 900, false)
+    const addSpy = vi.fn()
+    const removeSpy = vi.fn()
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes('min-width: 768px'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: addSpy,
+      removeEventListener: removeSpy,
+      dispatchEvent: vi.fn(),
+    }))
+
+    const { unmount } = await act(async () =>
+      render(
+        <>
+          <LayeredSection index={0} sectionId="s0" surface="transparent">
+            <div>S0</div>
+          </LayeredSection>
+          <LayeredSection index={1} sectionId="s1" surface="background">
+            <div>S1</div>
+          </LayeredSection>
+          <LayeredSection index={2} sectionId="s2" surface="background">
+            <div>S2</div>
+          </LayeredSection>
+        </>
+      )
+    )
+
+    // Only 1 desktop + 1 motion listener attached across all 3 LayeredSections
+    expect(addSpy).toHaveBeenCalledTimes(2)
+    unmount()
+    expect(removeSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('LayeredSection composes incoming and outgoing multi-plane wrappers on desktop and disables them in reduced-motion', async () => {
+    mockViewport(true, 900, false)
+    const { container, unmount } = await act(async () =>
+      render(
+        <>
+          <LayeredSection index={0} sectionId="hero" surface="transparent">
+            <div>Hero</div>
+          </LayeredSection>
+          <LayeredSection index={1} sectionId="platform-showcase" surface="background">
+            <div>Platform</div>
+          </LayeredSection>
+        </>
+      )
+    )
+
+    const heroLayer = container.querySelector('[data-layered-section="hero"]') as HTMLElement
+    const platformLayer = container.querySelector('[data-layered-section="platform-showcase"]') as HTMLElement
+    expect(heroLayer.getAttribute('data-layer-mode')).toBe('sticky')
+    expect(platformLayer.getAttribute('data-layer-mode')).toBe('sticky')
+    // Hero has an outgoing scrim overlay because platform-showcase follows it; last layer does not
+    expect(heroLayer.querySelector('.bg-slate-950')).toBeInTheDocument()
+    expect(platformLayer.querySelector('.bg-slate-950')).not.toBeInTheDocument()
+
+    unmount()
+
+    // Reduced motion falls back to flow mode and removes multi-plane overlays
+    mockViewport(true, 900, true)
+    const reducedRender = await act(async () =>
+      render(
+        <>
+          <LayeredSection index={0} sectionId="hero" surface="transparent">
+            <div>Hero</div>
+          </LayeredSection>
+          <LayeredSection index={1} sectionId="platform-showcase" surface="background">
+            <div>Platform</div>
+          </LayeredSection>
+        </>
+      )
+    )
+    const reducedHero = reducedRender.container.querySelector('[data-layered-section="hero"]') as HTMLElement
+    expect(reducedHero.getAttribute('data-layer-mode')).toBe('flow')
+    expect(reducedHero.querySelector('.bg-slate-950')).not.toBeInTheDocument()
+  })
+
+  it('ArchitecturalPipeline, shared continuous atmosphere, and headings render cleanly across mobile and reduced-motion', async () => {
+    mockViewport(false, 844, false)
+    const { container } = await act(async () =>
+      render(
+        <ScrollVelocityProvider>
+          <SectionMidgroundAtmosphere />
+          <ArchitecturalPipeline />
+          <SectionHeading title="Editorial Heading" subtitle="Subtitle text" />
+          <CoreFeatures />
+          <FinalCTA />
+        </ScrollVelocityProvider>
+      )
+    )
+
+    expect(container.querySelector('[data-continuous-atmosphere="true"]')).toBeInTheDocument()
+    expect(screen.getByText('Evidence Layer')).toBeInTheDocument()
+    const heading = screen.getByText('Editorial Heading')
+    expect(heading).toBeInTheDocument()
+    expect(heading.style.opacity).toBe('1')
+    expect(screen.getByText('The Complete RAG Infrastructure.')).toBeInTheDocument()
+    expect(screen.getByText('Deploy enterprise-grade RAG systems with grounded responses, explainability, and reliability built in.')).toBeInTheDocument()
   })
 })

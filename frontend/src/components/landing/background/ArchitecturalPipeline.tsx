@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform, useScroll, useReducedMotion } from 'framer-motion'
+import { getLayeredAnchorTop } from '@/pages/landing/components/LayeredSection'
 
 // SVG-based Internal Structure for perfectly crisp, abstract architectural details
 function BlueprintDetails({ layerId }: { layerId: string }) {
@@ -117,25 +118,45 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
     return () => window.removeEventListener('mousemove', handleMouseMove)
   }, [mouseX, mouseY, paused])
 
-  // Scroll Storytelling (Section-aware progress)
-  const { scrollYProgress } = useScroll()
+  // Scroll Storytelling mapped to the visible Hero-to-Platform transition range
+  const { scrollY } = useScroll()
+  const [heroTransitionEnd, setHeroTransitionEnd] = useState<number>(900)
 
-  // Smooth the scroll to feel premium and weighty
-  const scrollSpring = useSpring(scrollYProgress, {
-    stiffness: 30,
-    damping: 30,
-    mass: 1.5,
-    restDelta: 0.001
+  useEffect(() => {
+    const updateTransitionRange = () => {
+      const platformEl = document.querySelector('[data-layered-section="platform-showcase"]') as HTMLElement | null
+      if (platformEl) {
+        const anchorTop = getLayeredAnchorTop(platformEl)
+        setHeroTransitionEnd(Math.max(400, Math.round(anchorTop)))
+        return
+      }
+      setHeroTransitionEnd(Math.max(400, window.innerHeight || 900))
+    }
+
+    updateTransitionRange()
+    window.addEventListener('resize', updateTransitionRange, { passive: true })
+    return () => window.removeEventListener('resize', updateTransitionRange)
+  }, [])
+
+  const heroScrollProgress = useTransform(scrollY, [0, heroTransitionEnd], [0, 1], { clamp: true })
+
+  // Responsive, weighty spring so the full 3D dive completes smoothly before Platform Showcase covers Hero
+  const scrollSpring = useSpring(heroScrollProgress, {
+    stiffness: 140,
+    damping: 28,
+    mass: 0.6,
+    restDelta: 0.001,
   })
 
   // Disable scroll animations if reduced motion is preferred
   const isReducedMotion = useReducedMotion()
 
-  // Map scroll progress to subtle 3D evolutions
-  // As the user scrolls through the 10 sections, the system slowly rotates and dives slightly forward
+  // Map visible Hero scroll progress to subtle 3D evolutions and smooth handoff dissolve
   const scrollRotateX = useTransform(scrollSpring, [0, 1], [22, 10])
   const scrollRotateY = useTransform(scrollSpring, [0, 1], [-28, -12])
-  const scrollTranslateZ = useTransform(scrollSpring, [0, 1], [0, 450]) // Move forward to focus deeper layers
+  const scrollTranslateZ = useTransform(scrollSpring, [0, 1], [0, 380]) // Move forward to focus deeper layers
+  const handoffOpacity = useTransform(scrollSpring, [0, 0.55, 0.95], [1, 0.9, 0])
+  const handoffScale = useTransform(scrollSpring, [0, 0.55, 0.95], [1, 0.98, 0.92])
 
   // Combine pointer parallax and scroll storytelling
   // If reduced motion, default back to static base values
@@ -172,12 +193,14 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
       aria-hidden="true"
     >
       <motion.div
-        className="relative w-[85vw] h-[55vw] max-w-[700px] max-h-[450px]"
+        className="relative w-[85vw] h-[55vw] max-w-[700px] max-h-[450px] opacity-65 md:opacity-100"
         style={{
           transformStyle: 'preserve-3d',
           rotateX: finalRotateX,
           rotateY: finalRotateY,
           translateZ: finalTranslateZ,
+          opacity: isReducedMotion ? 1 : handoffOpacity,
+          scale: isReducedMotion ? 1 : handoffScale,
         }}
       >
         {/* Core architectural connection line passing through the center of all planes */}
@@ -232,8 +255,8 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
             {/* Blueprint-style SVG architecture */}
             <BlueprintDetails layerId={layer.id} />
 
-            {/* Restrained labeling */}
-            <div className="p-8 flex items-center space-x-4 opacity-70 border-t border-slate-900/[0.04] relative z-10">
+            {/* Restrained labeling (hidden on mobile to prevent text collision with Hero metrics) */}
+            <div className="hidden md:flex p-8 items-center space-x-4 opacity-70 border-t border-slate-900/[0.04] relative z-10">
               <span className="text-xs font-mono tracking-[0.2em] text-slate-400 uppercase">
                 0{index + 1}
               </span>

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
-import { motion, AnimatePresence, useScroll, useTransform, useReducedMotion } from 'framer-motion'
+import { motion, AnimatePresence, useScroll, useSpring, useTransform, useReducedMotion } from 'framer-motion'
 import { LayoutDashboard, MessageSquare, Database, LineChart, CheckCircle2, ChevronRight, FileText, Search, ShieldAlert, Cpu, Activity, Clock, ShieldCheck, Folder, FolderOpen, MoreVertical, FileDown } from 'lucide-react'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
+import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 import { cn } from '@/utils/cn'
 
 const TABS = [
@@ -440,58 +441,77 @@ export function ProductShowcase() {
   const [activeTab, setActiveTab] = useState(TABS[0].id)
   const windowRef = useRef<HTMLDivElement>(null)
   const shouldReduceMotion = useReducedMotion()
+  const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
+  const enableParallax = isDesktop && !shouldReduceMotion && !prefersReducedMotion
+
   const { scrollYProgress } = useScroll({
     target: windowRef,
     offset: ['start end', 'end start'],
   })
-  const windowY = useTransform(scrollYProgress, [0, 1], [18, -14])
+  const smoothScrollProgress = useSpring(scrollYProgress, {
+    stiffness: 220,
+    damping: 30,
+    mass: 0.4,
+    restDelta: 0.001,
+  })
+  const progress = enableParallax ? smoothScrollProgress : scrollYProgress
+  const windowY = useTransform(progress, [0, 1], [18, -14])
+  const windowScale = useTransform(progress, [0, 0.5, 1], [0.988, 1, 0.992])
+  const headerY = useTransform(progress, [0, 1], [-8, 8])
 
   return (
     <section className="py-20 lg:py-24 overflow-hidden relative">
-      <div className="container mx-auto px-4 md:px-8 max-w-7xl">
-        <FadeUp>
-          <SectionHeading
-            title="Designed for Enterprise Scale."
-            subtitle="Explore the intuitive tools that give your team complete control over your AI knowledge infrastructure."
-            className="mb-16"
-          />
-        </FadeUp>
+      <div className="container mx-auto px-4 md:px-8 max-w-7xl relative z-10">
+        <motion.div style={{ y: enableParallax ? headerY : 0 }}>
+          <FadeUp>
+            <SectionHeading
+              title="Designed for Enterprise Scale."
+              subtitle="Explore the intuitive tools that give your team complete control over your AI knowledge infrastructure."
+              className="mb-16"
+            />
+          </FadeUp>
 
-        {/* Tab Navigation */}
-        <FadeUp delay={0.1}>
-          <div className="flex flex-wrap justify-center gap-2 mb-12">
-            {TABS.map((tab) => {
-              const isActive = activeTab === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "relative px-4 py-2 rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary flex items-center space-x-2 z-10",
-                    isActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                  )}
-                  aria-selected={isActive}
-                  role="tab"
-                >
-                  <tab.icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                  {isActive && (
-                    <motion.div
-                      layoutId="showcase-active-tab"
-                      className="absolute inset-0 bg-primary rounded-full -z-10 shadow-sm"
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
-                    />
-                  )}
-                </button>
-              )
-            })}
-          </div>
-        </FadeUp>
+          {/* Tab Navigation */}
+          <FadeUp delay={0.1}>
+            <div className="flex flex-wrap justify-center gap-2 mb-12">
+              {TABS.map((tab) => {
+                const isActive = activeTab === tab.id
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      "relative px-4 py-2 rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary flex items-center space-x-2 z-10",
+                      isActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    )}
+                    aria-selected={isActive}
+                    role="tab"
+                  >
+                    <tab.icon className="w-4 h-4" />
+                    <span>{tab.label}</span>
+                    {isActive && (
+                      <motion.div
+                        layoutId="showcase-active-tab"
+                        className="absolute inset-0 bg-primary rounded-full -z-10 shadow-sm"
+                        transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      />
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </FadeUp>
+        </motion.div>
 
         {/* Mockup Container */}
         <div ref={windowRef}>
           <FadeUp delay={0.2} duration={0.8}>
-            <motion.div style={{ y: shouldReduceMotion ? 0 : windowY }}>
+            <motion.div
+              style={{
+                y: enableParallax ? windowY : 0,
+                scale: enableParallax ? windowScale : 1,
+              }}
+            >
               <div className="relative mx-auto max-w-5xl rounded-xl md:rounded-2xl border border-border/80 dark:border-white/15 bg-gradient-to-br from-surface/90 to-surface-elevated/90 backdrop-blur-xl shadow-[0_2px_6px_-1px_rgba(15,23,42,0.06),0_20px_44px_-12px_rgba(15,23,42,0.16),0_36px_72px_-20px_hsl(var(--primary)/0.16)] dark:shadow-[0_2px_8px_-1px_rgba(0,0,0,0.45),0_24px_48px_-12px_rgba(0,0,0,0.65),0_0_48px_-14px_hsl(var(--primary)/0.22)] overflow-hidden min-h-[380px] sm:min-h-0 sm:aspect-[16/10] md:aspect-[16/9] ring-1 ring-black/[0.04] dark:ring-white/10 group">
 
             {/* Mac window header - Enhanced */}

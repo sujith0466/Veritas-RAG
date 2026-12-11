@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
 import {
   Terminal,
   LayoutTemplate,
@@ -164,20 +164,44 @@ export function UseCases() {
     updateBounds()
     window.addEventListener('resize', updateBounds, { passive: true })
 
+    let rafId = 0
+    const scheduleBoundsUpdate = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        updateBounds()
+      })
+    }
+
     let resizeObserver: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(updateBounds)
+      resizeObserver = new ResizeObserver(scheduleBoundsUpdate)
       resizeObserver.observe(el)
+      const stack = el.closest('[data-layered-section]')?.parentElement
+      if (stack) {
+        resizeObserver.observe(stack)
+      }
     }
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       resizeObserver?.disconnect()
       window.removeEventListener('resize', updateBounds)
     }
   }, [])
 
   const { scrollY } = useScroll()
-  const scrollProgress = useTransform(scrollY, scrollBounds, [0, 1, 1, 0])
+  const smoothScrollY = useSpring(scrollY, {
+    stiffness: 260,
+    damping: 32,
+    mass: 0.45,
+    restDelta: 0.5,
+  })
+  const scrollProgress = useTransform(
+    shouldReduceMotion ? scrollY : smoothScrollY,
+    scrollBounds,
+    [0, 1, 1, 0]
+  )
 
   // Directional horizontal arrival: top row (01, 02) first, bottom row (03, 04) staggered
   const topTravel = isMobile ? 140 : 400

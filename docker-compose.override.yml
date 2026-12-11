@@ -9,6 +9,7 @@ services:
     command: uvicorn backend.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir backend
     environment:
       - ENVIRONMENT=development
+      - WATCHFILES_FORCE_POLLING=true
       - PYTHONPATH=/app
       - PYTHONDONTWRITEBYTECODE=
       - PYTHONPYCACHEPREFIX=/tmp/pycache
@@ -35,6 +36,7 @@ services:
           memory: "2G"
     environment:
       - ENVIRONMENT=development
+      - WATCHFILES_FORCE_POLLING=true
       - PYTHONPATH=/app
       - PYTHONDONTWRITEBYTECODE=
       - PYTHONPYCACHEPREFIX=/tmp/pycache
@@ -55,6 +57,7 @@ services:
       target: builder
     environment:
       - ENVIRONMENT=development
+      - WATCHFILES_FORCE_POLLING=true
       - PYTHONPATH=/app
       - PYTHONDONTWRITEBYTECODE=
       - PYTHONPYCACHEPREFIX=/tmp/pycache

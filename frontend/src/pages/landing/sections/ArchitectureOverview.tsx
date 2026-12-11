@@ -536,8 +536,8 @@ export function ArchitectureOverview() {
                     </div>
 
                     {/* Bottom Row: Technical Telemetry & Specifications */}
-                    <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between text-2xs font-mono text-muted-foreground">
-                      <div className="flex items-center gap-1.5 truncate">
+                    <div className="mt-4 pt-3 border-t border-border/50 flex items-center justify-between gap-2 text-2xs font-mono text-muted-foreground">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Zap className={cn('w-3 h-3 flex-shrink-0', isActive ? 'text-teal-600' : 'text-muted-foreground')} />
                         <span className="truncate">{step.telemetry}</span>
                       </div>

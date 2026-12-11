@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
 import {
   ChevronDown,
   HelpCircle,
@@ -129,20 +129,44 @@ export function FAQ() {
     const onResize = () => updateBounds(false)
     window.addEventListener('resize', onResize, { passive: true })
 
+    let rafId = 0
+    const scheduleBoundsUpdate = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        updateBounds(true)
+      })
+    }
+
     let resizeObserver: ResizeObserver | undefined
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => updateBounds(true))
+      resizeObserver = new ResizeObserver(scheduleBoundsUpdate)
       resizeObserver.observe(el)
+      const stack = el.closest('[data-layered-section]')?.parentElement
+      if (stack) {
+        resizeObserver.observe(stack)
+      }
     }
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
       resizeObserver?.disconnect()
       window.removeEventListener('resize', onResize)
     }
   }, [])
 
   const { scrollY } = useScroll()
-  const scrollProgress = useTransform(scrollY, scrollBounds, [0, 1, 1, 0])
+  const smoothScrollY = useSpring(scrollY, {
+    stiffness: 260,
+    damping: 32,
+    mass: 0.45,
+    restDelta: 0.5,
+  })
+  const scrollProgress = useTransform(
+    shouldReduceMotion ? scrollY : smoothScrollY,
+    scrollBounds,
+    [0, 1, 1, 0]
+  )
 
   // Left Panel Coordinated Sequence:
   // 1. Knowledge label -> 2. Heading mask -> 3. Description -> 4. Assurance card -> 5. Indicators
