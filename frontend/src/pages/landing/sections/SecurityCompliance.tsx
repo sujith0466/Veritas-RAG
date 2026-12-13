@@ -1,11 +1,12 @@
 import { useRef } from 'react'
-import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
+import { motion, useReducedMotion, useTransform } from 'framer-motion'
 import { Shield, Lock, FileKey, Server, Key, Eye, CheckCircle } from 'lucide-react'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { GlassCard } from '@/components/landing/GlassCard'
 import { FadeUp } from '@/components/motion/FadeUp'
 import { Stagger } from '@/components/motion/Stagger'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
+import { useLayeredScrollProgress } from '@/pages/landing/components/LayeredSection'
 
 const SECURITY_FEATURES = [
   { label: 'Granular RBAC', icon: Key },
@@ -23,21 +24,12 @@ export function SecurityCompliance() {
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
   const enableParallax = isDesktop && !shouldReduceMotion && !prefersReducedMotion
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start end', 'end start'],
-  })
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
-    restDelta: 0.001,
-  })
+  const smoothProgress = useLayeredScrollProgress(sectionRef, enableParallax)
   const narrativeY = useTransform(smoothProgress, [0, 1], [-12, 12])
   const badgesY = useTransform(smoothProgress, [0, 1], [16, -16])
 
   return (
-    <section ref={sectionRef} id="security" className="py-24 relative overflow-hidden bg-background">
+    <section ref={sectionRef} id="security" className="pt-8 pb-24 lg:pt-10 lg:pb-24 relative z-10 overflow-hidden bg-transparent">
 
       <div className="container mx-auto px-4 md:px-8 max-w-7xl relative z-10">
         <div className="grid lg:grid-cols-2 gap-16 items-center">
@@ -57,15 +49,9 @@ export function SecurityCompliance() {
             </FadeUp>
 
             <FadeUp delay={0.1}>
-              <p className="text-lg text-muted-foreground leading-relaxed mb-8">
+              <p className="text-lg text-muted-foreground leading-relaxed">
                 We guarantee that private knowledge never leaks across tenant boundaries. Our strict Role-Based Access Control (RBAC) ensures users only retrieve context they are explicitly authorized to view, completely eliminating cross-contamination in LLM generation.
               </p>
-            </FadeUp>
-
-            <FadeUp delay={0.2}>
-              <a href="#" className="inline-flex items-center justify-center px-6 py-3 rounded-md bg-surface border border-border text-foreground font-medium hover:bg-muted transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary shadow-sm">
-                View Security Brief
-              </a>
             </FadeUp>
           </motion.div>
 

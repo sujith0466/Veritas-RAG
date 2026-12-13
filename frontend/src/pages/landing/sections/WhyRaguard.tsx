@@ -155,10 +155,16 @@ export function WhyRaguard() {
   }
 
   return (
-    <section className="py-20 sm:py-24 border-t border-border/80 relative overflow-hidden bg-background">
-      {/* Restrained ambient background accents */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[280px] bg-primary/4 rounded-full blur-3xl pointer-events-none -z-0" />
-      <div className="absolute bottom-8 right-8 w-[340px] h-[200px] bg-champagne/4 rounded-full blur-3xl pointer-events-none -z-0" />
+    <section className="py-20 sm:py-24 border-t border-border/80 relative z-10 overflow-hidden bg-transparent">
+      {/* Restrained ambient background accents (Radial gradients — zero CSS filter blur) */}
+      <div
+        className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[520px] h-[280px] rounded-full pointer-events-none -z-0"
+        style={{ background: 'radial-gradient(ellipse, hsl(var(--primary) / 0.05) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute bottom-8 right-8 w-[340px] h-[200px] rounded-full pointer-events-none -z-0"
+        style={{ background: 'radial-gradient(ellipse, rgba(212, 175, 55, 0.04) 0%, transparent 70%)' }}
+      />
 
       <div className="container mx-auto px-4 sm:px-6 md:px-8 max-w-5xl relative z-10">
         <FadeUp yOffset={16} duration={0.45}>

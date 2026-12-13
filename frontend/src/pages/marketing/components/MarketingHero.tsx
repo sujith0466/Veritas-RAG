@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { motion, type Variants } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { MagneticButton } from '@/components/motion/MagneticButton'
 import { Button } from '@/components/common/Button'
 import { useAuthStore } from '@/stores/authStore'
+import { storage, STORAGE_KEYS } from '@/utils/storage'
 
 interface MarketingHeroProps {
   badge: string
@@ -48,7 +49,11 @@ export function MarketingHero({
   visual,
 }: MarketingHeroProps) {
   const navigate = useNavigate()
-  const isAuthenticated = useAuthStore((s) => s.status === 'AUTHENTICATED')
+  const status = useAuthStore((s) => s.status)
+  const [hasSessionHint] = useState(() => storage.get<boolean>(STORAGE_KEYS.SESSION_HINT, false))
+  const isAuthenticated = status === 'AUTHENTICATED'
+  const suppressLaunchCta = isAuthenticated || (status === 'LOADING' && hasSessionHint)
+  const hasVisibleActions = showActions && (!suppressLaunchCta || Boolean(secondaryCtaText))
 
   const handlePrimaryClick = () => {
     navigate(isAuthenticated ? '/dashboard' : '/auth/login')
@@ -101,17 +106,19 @@ export function MarketingHero({
               </p>
             </motion.div>
 
-            {/* Actions (Only rendered if showActions is true) */}
-            {showActions && (
+            {/* Actions (Only rendered if at least one action is visible) */}
+            {hasVisibleActions && (
               <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-4 pt-2">
-                <MagneticButton
-                  variant="primary"
-                  onClick={handlePrimaryClick}
-                  className="text-sm font-semibold h-11 px-7 rounded-full shadow-[0_0_20px_hsl(var(--primary)/0.25)] flex items-center space-x-2"
-                >
-                  <span>{primaryCtaText}</span>
-                  <ArrowRight className="w-4 h-4 ml-1.5" />
-                </MagneticButton>
+                {!suppressLaunchCta && (
+                  <MagneticButton
+                    variant="primary"
+                    onClick={handlePrimaryClick}
+                    className="text-sm font-semibold h-11 px-7 rounded-full shadow-[0_0_20px_hsl(var(--primary)/0.25)] flex items-center space-x-2"
+                  >
+                    <span>{primaryCtaText}</span>
+                    <ArrowRight className="w-4 h-4 ml-1.5" />
+                  </MagneticButton>
+                )}
 
                 {secondaryCtaText && (
                   <Button

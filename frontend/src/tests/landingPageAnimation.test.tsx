@@ -66,8 +66,9 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
       )
     })
 
-    // Content is rendered without the two removed hero CTA buttons
-    expect(screen.getByText('Trusted AI Infrastructure for Enterprise RAG')).toBeInTheDocument()
+    // Content is rendered without the removed hero badge and CTA buttons
+    expect(screen.getByText(/Build AI You Can/i)).toBeInTheDocument()
+    expect(screen.queryByText('Trusted AI Infrastructure for Enterprise RAG')).not.toBeInTheDocument()
     expect(screen.queryByText('Launch Workspace')).not.toBeInTheDocument()
     expect(screen.queryByText('Request Enterprise Demo')).not.toBeInTheDocument()
 
@@ -92,7 +93,8 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
       )
     })
 
-    expect(screen.getByText('Trusted AI Infrastructure for Enterprise RAG')).toBeInTheDocument()
+    expect(screen.getByText(/Build AI You Can/i)).toBeInTheDocument()
+    expect(screen.queryByText('Trusted AI Infrastructure for Enterprise RAG')).not.toBeInTheDocument()
     expect(screen.getByText('10k+')).toBeInTheDocument()
     expect(screen.queryByText('Launch Workspace')).not.toBeInTheDocument()
     expect(screen.queryByText('Request Enterprise Demo')).not.toBeInTheDocument()
@@ -123,7 +125,7 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
     })
 
     expect(screen.getByText('Security First. Always.')).toBeInTheDocument()
-    expect(screen.getByText('View Security Brief')).toBeInTheDocument()
+    expect(screen.queryByText('View Security Brief')).not.toBeInTheDocument()
 
     const badges = [
       'Granular RBAC',
@@ -191,7 +193,6 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
       'architecture-overview',
       'use-cases',
       'faq',
-      'final-cta-footer',
     ]
 
     const layeredNodes = Array.from(container.querySelectorAll('[data-layered-section]'))
@@ -219,12 +220,10 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
     expect(featuresSecurityLayer.textContent).toContain('The Complete RAG Infrastructure.')
     expect(featuresSecurityLayer.textContent).toContain('Security First. Always.')
 
-    // Index 6: FAQ uses bg-background matching UseCases
-    const faqLayer = layeredNodes[6] as HTMLElement
-    expect(faqLayer.className).toContain('bg-background')
-
-    // Index 7: FinalCTA + Footer combined with exactly one Footer
-    const finalLayer = layeredNodes[7] as HTMLElement
+    // Index 6: Unified FAQ + FinalCTA + Footer uses bg-background with exactly one Footer
+    const finalLayer = layeredNodes[6] as HTMLElement
+    expect(finalLayer.className).toContain('bg-background')
+    expect(finalLayer.textContent).toContain('Frequently Asked Questions.')
     expect(finalLayer.textContent).toContain('Ready to Build AI You Can')
     expect(finalLayer.textContent).not.toContain('Launch Workspace')
     expect(finalLayer.querySelectorAll('footer')).toHaveLength(1)

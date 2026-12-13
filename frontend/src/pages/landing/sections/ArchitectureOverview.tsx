@@ -164,21 +164,12 @@ const ARCHITECTURE_STEPS: ArchitectureStep[] = [
   },
 ]
 
-const PIPELINE_PHASES = [
-  { id: 'all', label: 'Complete Pipeline', range: [0, 8] },
-  { id: 'representation', label: '1. Ingestion & Storage', range: [0, 3] },
-  { id: 'retrieval', label: '2. Retrieval & Reflection', range: [4, 5] },
-  { id: 'synthesis', label: '3. Synthesis & Verification', range: [6, 7] },
-  { id: 'grounding', label: '4. Grounded Output', range: [8, 8] },
-]
-
 const AUTO_CYCLE_INTERVAL = 3200
 
 export function ArchitectureOverview() {
   const [activeStepIndex, setActiveStepIndex] = useState(0)
   const [isHovering, setIsHovering] = useState(false)
   const [isInView, setIsInView] = useState(true)
-  const [selectedPhase, setSelectedPhase] = useState<string>('all')
   const shouldReduceMotion = useReducedMotion()
   const isFastScrolling = useScrollVelocity()
   const animateActive = !shouldReduceMotion && isInView && !isFastScrolling
@@ -213,11 +204,6 @@ export function ArchitectureOverview() {
     setActiveStepIndex(index)
   }, [])
 
-  const handlePhaseFilter = (phaseId: string, range: number[]) => {
-    setSelectedPhase(phaseId)
-    setActiveStepIndex(range[0])
-  }
-
   const activeStep = ARCHITECTURE_STEPS[activeStepIndex]
 
   return (
@@ -227,62 +213,15 @@ export function ArchitectureOverview() {
       aria-label="How Veritas RAG Works Pipeline Architecture"
       className="py-28 md:py-36 bg-background relative overflow-hidden border-t border-border/70"
     >
-      {/* ─── Environmental Atmosphere & Optical Grid ─── */}
-      <div className="absolute inset-0 pointer-events-none -z-10 overflow-hidden">
-        {/* Soft radial glow centers */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[500px] bg-primary/[0.035] rounded-full blur-[120px]" />
-        <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-emerald-500/[0.025] rounded-full blur-[140px]" />
-
-        {/* Subtle engineering grid */}
-        <div
-          className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05]"
-          style={{
-            backgroundImage: `radial-gradient(circle at 1px 1px, hsl(var(--foreground)) 1px, transparent 0)`,
-            backgroundSize: '32px 32px',
-          }}
-        />
-      </div>
-
       <div className="container mx-auto px-4 md:px-8 max-w-6xl relative z-10">
         {/* ─── Header & Subtitle ─── */}
         <FadeUp>
           <div className="text-center max-w-3xl mx-auto mb-12">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-border/80 shadow-xs mb-4 text-xs font-mono font-medium text-muted-foreground">
-              <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-pulse" />
-              <span>DETERMINISTIC VERIFICATION PIPELINE</span>
-            </div>
             <SectionHeading
               title="How Veritas RAG Works."
               subtitle="A transparent, end-to-end view of our reliability pipeline."
               className="mb-8"
             />
-
-            {/* ─── Phase Navigator Bar ─── */}
-            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-              {PIPELINE_PHASES.map((phase) => {
-                const isCurrentPhase =
-                  selectedPhase === phase.id ||
-                  (selectedPhase === 'all' &&
-                    activeStepIndex >= phase.range[0] &&
-                    activeStepIndex <= phase.range[1])
-
-                return (
-                  <button
-                    key={phase.id}
-                    type="button"
-                    onClick={() => handlePhaseFilter(phase.id, phase.range)}
-                    className={cn(
-                      'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 border',
-                      isCurrentPhase
-                        ? 'bg-surface border-teal-600/40 text-foreground shadow-xs'
-                        : 'bg-surface/50 border-border/60 text-muted-foreground hover:text-foreground hover:bg-surface'
-                    )}
-                  >
-                    {phase.label}
-                  </button>
-                )
-              })}
-            </div>
           </div>
         </FadeUp>
 
@@ -553,38 +492,6 @@ export function ArchitectureOverview() {
                 </div>
               )
             })}
-          </div>
-
-          {/* ─── Bottom Reliability Outcome Seal ─── */}
-          <div className="mt-16 md:mt-20 pt-8 border-t border-border/70 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left bg-surface/50 backdrop-blur-xs rounded-2xl p-6 border border-border/60">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-600/10 border border-emerald-600/30 flex items-center justify-center text-emerald-600 flex-shrink-0 shadow-xs">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div>
-                <h5 className="font-semibold text-foreground text-base">
-                  Rigorous Reliability & Evidence Verification
-                </h5>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Generated responses are validated against retrieved source spans and policy guardrails before streaming.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 flex-shrink-0">
-              <div className="px-3.5 py-2 rounded-xl bg-surface border border-border text-center shadow-xs">
-                <div className="text-xs font-bold text-foreground font-mono">Source-Linked</div>
-                <div className="text-[10px] text-muted-foreground">Attributions</div>
-              </div>
-              <div className="px-3.5 py-2 rounded-xl bg-surface border border-border text-center shadow-xs">
-                <div className="text-xs font-bold text-foreground font-mono">Evidence-Grounded</div>
-                <div className="text-[10px] text-muted-foreground">Validation</div>
-              </div>
-              <div className="px-3.5 py-2 rounded-xl bg-surface border border-border text-center shadow-xs">
-                <div className="text-xs font-bold text-foreground font-mono">Auditable</div>
-                <div className="text-[10px] text-muted-foreground">Telemetry Logs</div>
-              </div>
-            </div>
           </div>
         </div>
       </div>

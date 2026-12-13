@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { motion, useInView, useReducedMotion } from 'framer-motion'
-import { useLayeredViewportPrefs, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
+import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 import { cn } from '@/utils/cn'
 
 interface SectionHeadingProps {
@@ -15,8 +15,7 @@ export function SectionHeading({ title, subtitle, align = 'center', className }:
   const isInView = useInView(containerRef, { once: true, amount: 0.05 })
   const shouldReduceMotion = useReducedMotion()
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
-  const isFastScrolling = useScrollVelocity()
-  const skipMotion = Boolean(shouldReduceMotion || prefersReducedMotion || isFastScrolling || !isDesktop)
+  const skipMotion = Boolean(shouldReduceMotion || prefersReducedMotion || !isDesktop)
   const revealed = skipMotion || isInView
 
   return (

@@ -75,6 +75,7 @@ const WorkspaceOnboardingPage = lazyRetry(() => import('@/pages/onboarding/Works
 const AuditLogsPage = lazyRetry(() => import('@/pages/admin').then(m => ({ default: m.AuditLogsPage })), 'AuditLogsPage')
 const QuotaBillingPage = lazyRetry(() => import('@/pages/admin').then(m => ({ default: m.QuotaBillingPage })), 'QuotaBillingPage')
 const PlatformAdminPage = lazyRetry(() => import('@/pages/admin').then(m => ({ default: m.PlatformAdminPage })), 'PlatformAdminPage')
+const InfrastructureStatusPage = lazyRetry(() => import('@/pages/status/InfrastructureStatusPage').then(m => ({ default: m.InfrastructureStatusPage })), 'InfrastructureStatusPage')
 
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkspaceStore } from '@/stores/workspaceStore'
@@ -262,6 +263,15 @@ export const router = createBrowserRouter([
           // Direct legal aliases
           { path: 'terms', element: <TermsPage /> },
           { path: 'security', element: <EnterpriseSecurityPage /> },
+          // Authorized Platform Infrastructure Status
+          {
+            path: 'status',
+            element: (
+              <ProtectedRoute platformAdminOnly requireWorkspace={false}>
+                <InfrastructureStatusPage />
+              </ProtectedRoute>
+            ),
+          },
         ]
       },
       {

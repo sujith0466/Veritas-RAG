@@ -13,6 +13,7 @@ import { FAQ } from './sections/FAQ'
 import { FinalCTA } from './sections/FinalCTA'
 import { Footer } from '@/components/landing/Footer'
 import { LayeredSection, getLayeredAnchorTop } from './components/LayeredSection'
+import { SectionCinematicBackground } from '@/components/landing/background/SectionCinematicBackground'
 
 const SCROLL_STORAGE_KEY = 'veritas-rag:landing-scroll'
 
@@ -173,13 +174,16 @@ export function LandingPage() {
         <HeroSection />
       </LayeredSection>
       <LayeredSection id="platform" index={1} sectionId="platform-showcase" surface="background">
+        <SectionCinematicBackground variant="platform" />
         <PlatformMetrics />
         <ProductShowcase />
       </LayeredSection>
       <LayeredSection index={2} sectionId="why-raguard" surface="background">
+        <SectionCinematicBackground variant="why" />
         <WhyRaguard />
       </LayeredSection>
       <LayeredSection index={3} sectionId="features-security" surface="background">
+        <SectionCinematicBackground variant="security" />
         <CoreFeatures />
         <SecurityCompliance />
       </LayeredSection>
@@ -191,8 +195,6 @@ export function LandingPage() {
       </LayeredSection>
       <LayeredSection index={6} sectionId="faq" surface="background">
         <FAQ />
-      </LayeredSection>
-      <LayeredSection index={7} sectionId="final-cta-footer" surface="background">
         <FinalCTA />
         <Footer />
       </LayeredSection>

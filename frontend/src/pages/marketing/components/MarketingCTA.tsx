@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react'
 import { MagneticButton } from '@/components/motion/MagneticButton'
 import { useAuthStore } from '@/stores/authStore'
+import { storage, STORAGE_KEYS } from '@/utils/storage'
 
 interface MarketingCTAProps {
   title?: string
@@ -16,7 +18,10 @@ export function MarketingCTA({
   primaryCtaText = 'Launch Workspace',
 }: MarketingCTAProps) {
   const navigate = useNavigate()
-  const isAuthenticated = useAuthStore((s) => s.status === 'AUTHENTICATED')
+  const status = useAuthStore((s) => s.status)
+  const [hasSessionHint] = useState(() => storage.get<boolean>(STORAGE_KEYS.SESSION_HINT, false))
+  const isAuthenticated = status === 'AUTHENTICATED'
+  const suppressLaunchCta = isAuthenticated || (status === 'LOADING' && hasSessionHint)
 
   const handleLaunch = () => {
     navigate(isAuthenticated ? '/dashboard' : '/auth/login')
@@ -49,16 +54,18 @@ export function MarketingCTA({
             {description}
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 mb-10">
-            <MagneticButton
-              variant="primary"
-              onClick={handleLaunch}
-              className="text-sm font-semibold h-12 px-8 rounded-full shadow-[0_0_24px_hsl(var(--primary)/0.3)] flex items-center space-x-2"
-            >
-              <span>{primaryCtaText}</span>
-              <ArrowRight className="w-4 h-4 ml-2" />
-            </MagneticButton>
-          </div>
+          {!suppressLaunchCta && (
+            <div className="flex flex-col sm:flex-row items-center gap-4 mb-10">
+              <MagneticButton
+                variant="primary"
+                onClick={handleLaunch}
+                className="text-sm font-semibold h-12 px-8 rounded-full shadow-[0_0_24px_hsl(var(--primary)/0.3)] flex items-center space-x-2"
+              >
+                <span>{primaryCtaText}</span>
+                <ArrowRight className="w-4 h-4 ml-2" />
+              </MagneticButton>
+            </div>
+          )}
 
           {/* Guarantees */}
           <div className="flex flex-wrap justify-center items-center gap-6 md:gap-10 text-xs md:text-sm text-muted-foreground pt-6 border-t border-border/40 w-full max-w-2xl">

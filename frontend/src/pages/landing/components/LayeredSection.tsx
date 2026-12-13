@@ -30,6 +30,61 @@ export function getLayeredAnchorTop(el: HTMLElement): number {
   return layerFlowTop + internalOffset
 }
 
+/**
+ * Computes normalized [0, 1] scroll progress for a section inside a sticky
+ * `LayeredSection` stack using true document-flow coordinates (`getLayeredAnchorTop`)
+ * instead of `useScroll({ target })`, which stalls/jumps when a parent is sticky-pinned.
+ */
+export function useLayeredScrollProgress(
+  targetRef: React.RefObject<HTMLElement | null>,
+  enabled: boolean
+) {
+  const { scrollY } = useScroll()
+  const [scrollRange, setScrollRange] = useState<[number, number]>([0, 1000])
+
+  useEffect(() => {
+    if (!enabled) return
+    const el = targetRef.current
+    if (!el || typeof window === 'undefined') return
+
+    const layerEl = (el.closest('[data-layered-section]') as HTMLElement | null) ?? el
+
+    const updateRange = () => {
+      const vh = window.innerHeight || 900
+      const anchorTop = getLayeredAnchorTop(layerEl)
+      const height = layerEl.offsetHeight || vh
+      const start = Math.max(0, Math.round(anchorTop - vh))
+      const end = Math.max(start + 300, Math.round(anchorTop + height))
+      setScrollRange((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
+    }
+
+    updateRange()
+
+    let rafId = 0
+    const scheduleUpdate = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        updateRange()
+      })
+    }
+
+    window.addEventListener('resize', scheduleUpdate, { passive: true })
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', scheduleUpdate)
+    }
+  }, [enabled, targetRef])
+
+  const rawProgress = useTransform(scrollY, scrollRange, [0, 1], { clamp: true })
+  return useSpring(rawProgress, {
+    stiffness: 220,
+    damping: 30,
+    mass: 0.4,
+    restDelta: 0.001,
+  })
+}
+
 interface LayeredSectionProps {
   id?: string
   index: number
@@ -61,7 +116,6 @@ function LayeredIncomingEffects({
 
   const edgeShadowOpacity = useTransform(smoothProgress, [0, 0.25, 0.7, 1], [0.15, 0.65, 0.92, 1])
   const sheenOpacity = useTransform(smoothProgress, [0, 0.5, 1], [0, 0.7, 0.25])
-  const layerScale = useTransform(smoothProgress, [0, 1], [0.992, 1])
   const layerY = useTransform(smoothProgress, [0, 1], [12, 0])
 
   return (
@@ -76,7 +130,7 @@ function LayeredIncomingEffects({
         style={{ opacity: sheenOpacity }}
         className="pointer-events-none absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-primary/[0.035] via-primary/[0.01] to-transparent"
       />
-      <motion.div style={{ scale: layerScale, y: layerY }}>
+      <motion.div style={{ y: layerY }}>
         {children}
       </motion.div>
     </>
@@ -98,19 +152,14 @@ function LayeredOutgoingEffects({
   })
   const smoothProgress = useSpring(scrollYProgress, LAYER_SPRING_CONFIG)
 
-  const exitScale = useTransform(smoothProgress, [0, 1], [1, 0.985])
-  const exitOpacity = useTransform(smoothProgress, [0, 1], [1, 0.95])
-  const exitY = useTransform(smoothProgress, [0, 1], [0, -12])
+  const exitOpacity = useTransform(smoothProgress, [0, 1], [1, 0.96])
   const scrimOpacity = useTransform(smoothProgress, [0, 1], [0, isTransparentSurface ? 0.04 : 0.06])
 
   return (
     <div className="relative w-full">
       <motion.div
         style={{
-          scale: exitScale,
           opacity: exitOpacity,
-          y: exitY,
-          transformOrigin: '50% 60%',
         }}
       >
         {children}

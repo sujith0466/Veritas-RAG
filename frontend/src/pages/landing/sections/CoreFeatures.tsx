@@ -1,11 +1,12 @@
 import { useRef } from 'react'
 import { Database, Search, ShieldCheck, Building2, CheckCircle2 } from 'lucide-react'
-import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
+import { motion, useReducedMotion, useTransform } from 'framer-motion'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { GlassCard } from '@/components/landing/GlassCard'
 import { Stagger } from '@/components/motion/Stagger'
 import { FadeUp } from '@/components/motion/FadeUp'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
+import { useLayeredScrollProgress } from '@/pages/landing/components/LayeredSection'
 
 const FEATURE_CATEGORIES = [
   {
@@ -40,21 +41,12 @@ export function CoreFeatures() {
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
   const enableParallax = isDesktop && !shouldReduceMotion && !prefersReducedMotion
 
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start end', 'end start'],
-  })
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
-    restDelta: 0.001,
-  })
+  const smoothProgress = useLayeredScrollProgress(sectionRef, enableParallax)
   const headerY = useTransform(smoothProgress, [0, 1], [-6, 6])
   const gridY = useTransform(smoothProgress, [0, 1], [10, -10])
 
   return (
-    <section ref={sectionRef} id="features" className="py-20 lg:py-24 relative overflow-hidden">
+    <section ref={sectionRef} id="features" className="pt-20 pb-8 lg:pt-24 lg:pb-10 relative overflow-hidden">
       <div className="container mx-auto px-4 md:px-8 max-w-7xl relative z-10">
         <motion.div style={{ y: enableParallax ? headerY : 0 }}>
           <FadeUp>
@@ -67,10 +59,10 @@ export function CoreFeatures() {
         </motion.div>
 
         <motion.div style={{ y: enableParallax ? gridY : 0 }}>
-          <Stagger className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8" staggerDelay={0.1}>
+          <Stagger className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 [&>div]:h-full" staggerDelay={0.1}>
             {FEATURE_CATEGORIES.map((category) => (
-              <FadeUp key={category.title} yOffset={20}>
-                <GlassCard padding="lg" interactive className="h-full flex flex-col bg-surface/50 backdrop-blur-xl border-white/10 shadow-glass">
+              <FadeUp key={category.title} yOffset={20} className="h-full">
+                <GlassCard padding="lg" interactive className="h-full flex flex-col bg-surface/80 backdrop-blur-md border-white/10 shadow-glass">
                   <motion.div
                     className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6 text-primary"
                     whileHover={{ scale: 1.08 }}

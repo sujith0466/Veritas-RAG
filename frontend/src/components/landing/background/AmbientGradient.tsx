@@ -28,7 +28,6 @@ export function AmbientGradient({ paused = false }: { paused?: boolean }) {
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
       {/* Very soft teal glow — evolves gently with page scroll */}
       <motion.div
-        style={freezeAnimation ? undefined : { x: tealX, y: tealY }}
         animate={
           freezeAnimation
             ? { opacity: 0.03 }
@@ -39,7 +38,7 @@ export function AmbientGradient({ paused = false }: { paused?: boolean }) {
         }
         transition={{ duration: 25, repeat: Infinity, ease: 'easeInOut' }}
         className="absolute -top-[10%] -left-[5%] w-[60vw] h-[60vh] rounded-full blur-[120px]"
-        {...({ style: { background: 'hsl(175 84% 26%)', ...(freezeAnimation ? {} : { x: tealX, y: tealY }) } } as any)}
+        style={{ background: 'hsl(175 84% 26%)', ...(freezeAnimation ? {} : { x: tealX, y: tealY }) }}
       />
 
       {/* Very soft blue/indigo glow — counter-drifts with page scroll */}

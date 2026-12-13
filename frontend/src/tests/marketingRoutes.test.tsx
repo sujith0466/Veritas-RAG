@@ -75,8 +75,7 @@ describe('Marketing Navigation & Shell Verification', () => {
         'features-security': 1100,
         'architecture-overview': 1200,
         'use-cases': 900,
-        faq: 800,
-        'final-cta-footer': 600,
+        faq: 1400,
       }
 
       const stack = document.querySelector('[data-landing-stack]') as HTMLElement

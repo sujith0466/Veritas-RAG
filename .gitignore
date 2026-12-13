@@ -194,5 +194,7 @@ docs/internal/*_SCRATCH.md
 # Local Agent Tooling, Snapshots & Backups
 .agents/
 .rollback_snapshots/
+Sujith_Research_Paper.docx
 backups/
+research/
 skills-lock.json

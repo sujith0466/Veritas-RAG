@@ -1,7 +1,6 @@
 import { motion, useReducedMotion, Variants } from 'framer-motion'
 import { cn } from '@/utils/cn'
-import { Children, isValidElement } from 'react'
-import { useScrollVelocity } from './ScrollVelocityContext'
+import { Children, isValidElement, useMemo } from 'react'
 
 interface StaggerProps {
   children: React.ReactNode
@@ -27,19 +26,21 @@ export function Stagger({
   initialDelay = 0
 }: StaggerProps) {
   const shouldReduceMotion = useReducedMotion()
-  const isFastScrolling = useScrollVelocity()
-  const skipMotion = Boolean(shouldReduceMotion || isFastScrolling)
+  const skipMotion = Boolean(shouldReduceMotion)
 
-  const containerVariants: Variants = {
-    hidden: { opacity: skipMotion ? 1 : 0 },
-    show: {
-      opacity: 1,
-      transition: {
-        staggerChildren: skipMotion ? 0 : staggerDelay,
-        delayChildren: skipMotion ? 0 : initialDelay,
-      }
-    }
-  }
+  const containerVariants: Variants = useMemo(
+    () => ({
+      hidden: { opacity: skipMotion ? 1 : 0 },
+      show: {
+        opacity: 1,
+        transition: {
+          staggerChildren: skipMotion ? 0 : staggerDelay,
+          delayChildren: skipMotion ? 0 : initialDelay,
+        },
+      },
+    }),
+    [skipMotion, staggerDelay, initialDelay]
+  )
 
   // Ensure children are wrapped in motion components if they aren't already
   // Usually this is done manually, but we can just provide the container

@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { motion, AnimatePresence, useScroll, useSpring, useTransform, useReducedMotion } from 'framer-motion'
+import { motion, AnimatePresence, useTransform, useReducedMotion } from 'framer-motion'
 import { LayoutDashboard, MessageSquare, Database, LineChart, CheckCircle2, ChevronRight, FileText, Search, ShieldAlert, Cpu, Activity, Clock, ShieldCheck, Folder, FolderOpen, MoreVertical, FileDown } from 'lucide-react'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
+import { useLayeredScrollProgress } from '@/pages/landing/components/LayeredSection'
 import { cn } from '@/utils/cn'
 
 const TABS = [
@@ -444,23 +445,13 @@ export function ProductShowcase() {
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
   const enableParallax = isDesktop && !shouldReduceMotion && !prefersReducedMotion
 
-  const { scrollYProgress } = useScroll({
-    target: windowRef,
-    offset: ['start end', 'end start'],
-  })
-  const smoothScrollProgress = useSpring(scrollYProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
-    restDelta: 0.001,
-  })
-  const progress = enableParallax ? smoothScrollProgress : scrollYProgress
+  const progress = useLayeredScrollProgress(windowRef, enableParallax)
   const windowY = useTransform(progress, [0, 1], [18, -14])
   const windowScale = useTransform(progress, [0, 0.5, 1], [0.988, 1, 0.992])
   const headerY = useTransform(progress, [0, 1], [-8, 8])
 
   return (
-    <section className="py-20 lg:py-24 overflow-hidden relative">
+    <section className="pt-6 pb-20 lg:pt-8 lg:pb-24 overflow-hidden relative">
       <div className="container mx-auto px-4 md:px-8 max-w-7xl relative z-10">
         <motion.div style={{ y: enableParallax ? headerY : 0 }}>
           <FadeUp>
