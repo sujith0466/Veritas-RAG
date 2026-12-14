@@ -26,7 +26,7 @@ export function AmbientGradient({ paused = false }: { paused?: boolean }) {
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
-      {/* Very soft teal glow — evolves gently with page scroll */}
+      {/* Very soft teal glow — pre-feathered radial gradient avoids expensive CSS blur() filter passes */}
       <motion.div
         animate={
           freezeAnimation
@@ -37,11 +37,15 @@ export function AmbientGradient({ paused = false }: { paused?: boolean }) {
               }
         }
         transition={{ duration: 25, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -top-[10%] -left-[5%] w-[60vw] h-[60vh] rounded-full blur-[120px]"
-        style={{ background: 'hsl(175 84% 26%)', ...(freezeAnimation ? {} : { x: tealX, y: tealY }) }}
+        className="absolute -top-[16%] -left-[11%] w-[72vw] h-[72vh] rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle at center, hsl(175 84% 26%) 0%, hsl(175 84% 26% / 0.45) 32%, transparent 70%)',
+          ...(freezeAnimation ? {} : { x: tealX, y: tealY }),
+        }}
       />
 
-      {/* Very soft blue/indigo glow — counter-drifts with page scroll */}
+      {/* Very soft blue/indigo glow — pre-feathered radial gradient counter-drifts with page scroll */}
       <motion.div
         animate={
           freezeAnimation
@@ -52,9 +56,10 @@ export function AmbientGradient({ paused = false }: { paused?: boolean }) {
               }
         }
         transition={{ duration: 30, repeat: Infinity, ease: 'easeInOut', delay: 4 }}
-        className="absolute -bottom-[10%] -right-[5%] w-[60vw] h-[60vh] rounded-full blur-[140px]"
+        className="absolute -bottom-[16%] -right-[11%] w-[72vw] h-[72vh] rounded-full"
         style={{
-          background: 'hsl(245 60% 55%)',
+          background:
+            'radial-gradient(circle at center, hsl(245 60% 55%) 0%, hsl(245 60% 55% / 0.42) 32%, transparent 70%)',
           ...(freezeAnimation ? {} : { x: indigoX, y: indigoY }),
         }}
       />

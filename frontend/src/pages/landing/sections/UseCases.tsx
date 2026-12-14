@@ -11,7 +11,7 @@ import {
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
-import { getLayeredAnchorTop } from '@/pages/landing/components/LayeredSection'
+import { getLayeredAnchorTop, useLayeredStackLayoutVersion } from '@/pages/landing/components/LayeredSection'
 import { cn } from '@/utils/cn'
 
 interface Persona {
@@ -124,6 +124,7 @@ export function UseCases() {
   const disableScrollMotion = Boolean(shouldReduceMotion || prefersReducedMotion)
   const sectionRef = useRef<HTMLElement>(null)
   const matrixRef = useRef<HTMLDivElement>(null)
+  const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [isSectionInView, setIsSectionInView] = useState(false)
   const [scrollBounds, setScrollBounds] = useState<[number, number]>([0, 400])
   const boundsRef = useRef<[number, number]>([0, 400])
@@ -165,6 +166,8 @@ export function UseCases() {
 
     updateBounds()
 
+    if (stackLayoutVersion !== null) return
+
     let rafId = 0
     const scheduleBoundsUpdate = () => {
       if (rafId) return
@@ -180,7 +183,7 @@ export function UseCases() {
       if (rafId) window.cancelAnimationFrame(rafId)
       window.removeEventListener('resize', scheduleBoundsUpdate)
     }
-  }, [])
+  }, [stackLayoutVersion])
 
   const { scrollY } = useScroll()
   const rawProgress = useTransform(scrollY, scrollBounds, [0, 1], { clamp: true })

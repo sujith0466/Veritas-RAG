@@ -254,7 +254,7 @@ export function Footer() {
       <div className="container mx-auto px-4 md:px-8 max-w-7xl">
         <Stagger className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-8 lg:gap-12 mb-5" staggerDelay={0.1}>
           {/* Brand Column */}
-          <FadeUp className="col-span-2 lg:col-span-1 flex flex-col items-start" yOffset={20}>
+          <div className="col-span-2 lg:col-span-1 flex flex-col items-start">
             <Link to="/" className="flex items-center space-x-2.5 outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md mb-6">
               <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                 <Shield className="w-5 h-5" />
@@ -264,11 +264,11 @@ export function Footer() {
             <p className="text-sm text-muted-foreground leading-relaxed mb-6">
               Enterprise Knowledge Reliability Platform. Build trustworthy AI applications with secure retrieval and hallucination-resistant generation.
             </p>
-          </FadeUp>
+          </div>
 
           {/* Link Columns */}
           {footerSections.map((section) => (
-            <FadeUp key={section.title} className="flex flex-col space-y-4" yOffset={20}>
+            <div key={section.title} className="flex flex-col space-y-4">
               <h4 className="font-medium text-foreground tracking-tight">{section.title}</h4>
               <ul className="flex flex-col space-y-3">
                 {section.links.map((link) => (
@@ -305,7 +305,7 @@ export function Footer() {
                   </li>
                 ))}
               </ul>
-            </FadeUp>
+            </div>
           ))}
         </Stagger>
 

@@ -24,7 +24,7 @@ export const GlassCard = forwardRef<HTMLDivElement, GlassCardProps>(
         ref={ref}
         className={cn(
           "relative overflow-hidden rounded-2xl border border-border bg-surface shadow-sm",
-          interactive && "transition-all duration-300 hover:border-primary/50 hover:shadow-md hover:bg-surface-elevated cursor-pointer group",
+          interactive && "transition-[border-color,box-shadow,background-color] duration-300 hover:border-primary/50 hover:shadow-md hover:bg-surface-elevated cursor-pointer group",
           paddingStyles[padding],
           className
         )}

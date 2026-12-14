@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { motion, AnimatePresence, useTransform, useReducedMotion } from 'framer-motion'
+import { motion, AnimatePresence, useInView, useTransform, useReducedMotion } from 'framer-motion'
 import { LayoutDashboard, MessageSquare, Database, LineChart, CheckCircle2, ChevronRight, FileText, Search, ShieldAlert, Cpu, Activity, Clock, ShieldCheck, Folder, FolderOpen, MoreVertical, FileDown } from 'lucide-react'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
@@ -14,12 +14,12 @@ const TABS = [
   { id: 'analytics', label: 'Reliability Analytics', icon: LineChart },
 ]
 
-function DashboardMockup() {
+function DashboardMockup({ isInView }: { isInView: boolean }) {
   return (
     <div className="w-full h-full flex bg-surface/50 text-foreground overflow-hidden">
       {/* Sidebar */}
       <div className="hidden md:flex w-48 border-r border-border/50 bg-background/50 p-4 flex-col space-y-4">
-        <div className="h-6 w-24 bg-border/50 rounded animate-pulse" />
+        <div className={cn('h-6 w-24 bg-border/50 rounded', isInView && 'animate-pulse')} />
         <div className="space-y-2 mt-4">
           {[...Array(5)].map((_, i) => (
             <div key={i} className={cn("h-8 rounded flex items-center px-2", i === 0 ? "bg-primary/10 text-primary" : "text-muted-foreground")} >
@@ -441,6 +441,7 @@ function AnalyticsMockup() {
 export function ProductShowcase() {
   const [activeTab, setActiveTab] = useState(TABS[0].id)
   const windowRef = useRef<HTMLDivElement>(null)
+  const isInView = useInView(windowRef, { margin: '100px 0px' })
   const shouldReduceMotion = useReducedMotion()
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
   const enableParallax = isDesktop && !shouldReduceMotion && !prefersReducedMotion
@@ -464,18 +465,39 @@ export function ProductShowcase() {
 
           {/* Tab Navigation */}
           <FadeUp delay={0.1}>
-            <div className="flex flex-wrap justify-center gap-2 mb-12">
-              {TABS.map((tab) => {
+            <div
+              role="tablist"
+              aria-label="Product showcase views"
+              className="flex flex-wrap justify-center gap-2 mb-12"
+            >
+              {TABS.map((tab, idx) => {
                 const isActive = activeTab === tab.id
                 return (
                   <button
                     key={tab.id}
+                    id={`showcase-tab-${tab.id}`}
+                    type="button"
                     onClick={() => setActiveTab(tab.id)}
+                    onKeyDown={(e) => {
+                      let nextIdx: number | null = null
+                      if (e.key === 'ArrowRight') nextIdx = (idx + 1) % TABS.length
+                      else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + TABS.length) % TABS.length
+                      else if (e.key === 'Home') nextIdx = 0
+                      else if (e.key === 'End') nextIdx = TABS.length - 1
+                      if (nextIdx !== null) {
+                        e.preventDefault()
+                        const nextTab = TABS[nextIdx]
+                        setActiveTab(nextTab.id)
+                        document.getElementById(`showcase-tab-${nextTab.id}`)?.focus()
+                      }
+                    }}
                     className={cn(
                       "relative px-4 py-2 rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary flex items-center space-x-2 z-10",
                       isActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
                     )}
                     aria-selected={isActive}
+                    aria-controls={`showcase-panel-${tab.id}`}
+                    tabIndex={isActive ? 0 : -1}
                     role="tab"
                   >
                     <tab.icon className="w-4 h-4" />
@@ -517,7 +539,13 @@ export function ProductShowcase() {
               </div>
             </div>
 
-            <div className="pt-11 w-full h-full relative bg-background/95 shadow-[inset_0_1px_4px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_6px_rgba(0,0,0,0.3)]">
+            <div
+              role="tabpanel"
+              id={`showcase-panel-${activeTab}`}
+              aria-labelledby={`showcase-tab-${activeTab}`}
+              tabIndex={0}
+              className="pt-11 w-full h-full relative bg-background/95 shadow-[inset_0_1px_4px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_6px_rgba(0,0,0,0.3)] outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeTab}
@@ -527,7 +555,7 @@ export function ProductShowcase() {
                   transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.8 }}
                   className="w-full h-full flex flex-col"
                 >
-                  {activeTab === 'dashboard' && <DashboardMockup />}
+                  {activeTab === 'dashboard' && <DashboardMockup isInView={isInView} />}
                   {activeTab === 'chat' && <ChatMockup />}
                   {activeTab === 'kb' && <KBMockup />}
                   {activeTab === 'analytics' && <AnalyticsMockup />}

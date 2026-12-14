@@ -78,14 +78,34 @@ const PIPELINE_NODES = [
 const CYCLE_DURATION = 1.6
 const TOTAL_DURATION = CYCLE_DURATION * PIPELINE_NODES.length
 
+function PipelineAutoTicker({
+  isInView,
+  shouldReduceMotion,
+  onTick,
+}: {
+  isInView: boolean
+  shouldReduceMotion: boolean
+  onTick: () => void
+}) {
+  const isFastScrolling = useScrollVelocity()
+  const active = !shouldReduceMotion && isInView && !isFastScrolling
+
+  useEffect(() => {
+    if (!active) return
+    const interval = setInterval(onTick, CYCLE_DURATION * 1000)
+    return () => clearInterval(interval)
+  }, [active, onTick])
+
+  return null
+}
+
 export function HeroPipeline({ className }: { className?: string }) {
   const [activeNode, setActiveNode] = useState(0)
   const [hoveredNode, setHoveredNode] = useState<number | null>(null)
   const [isInView, setIsInView] = useState(true)
   const containerRef = useRef<HTMLDivElement>(null)
   const shouldReduceMotion = useReducedMotion()
-  const isFastScrolling = useScrollVelocity()
-  const animateActive = !shouldReduceMotion && isInView && !isFastScrolling
+  const animateActive = !shouldReduceMotion && isInView
 
   useEffect(() => {
     const el = containerRef.current
@@ -101,19 +121,20 @@ export function HeroPipeline({ className }: { className?: string }) {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (!animateActive) return
-    const interval = setInterval(() => {
-      setActiveNode((prev) => (prev + 1) % PIPELINE_NODES.length)
-    }, CYCLE_DURATION * 1000)
-    return () => clearInterval(interval)
-  }, [animateActive])
+  const handleTick = useRef(() => {
+    setActiveNode((prev) => (prev + 1) % PIPELINE_NODES.length)
+  }).current
 
   const displayActive = hoveredNode !== null ? hoveredNode : activeNode
   const activeData = PIPELINE_NODES[displayActive]
 
   return (
     <div ref={containerRef} className={cn('relative w-full flex flex-col items-center gap-6', className)}>
+      <PipelineAutoTicker
+        isInView={isInView}
+        shouldReduceMotion={Boolean(shouldReduceMotion)}
+        onTick={handleTick}
+      />
 
       {/* ─── Header label ─── */}
       <motion.div
@@ -145,28 +166,33 @@ export function HeroPipeline({ className }: { className?: string }) {
             transition={{ duration: 0.6 }}
           />
 
-          {/* Flowing progress bar at top */}
+          {/* Flowing progress bar at top (GPU scaleX + translateX) */}
           <div className="relative h-1 bg-border/30 overflow-hidden rounded-t-2xl">
             <motion.div
-              className="absolute left-0 top-0 h-full rounded-full"
-              style={{ background: `linear-gradient(to right, ${activeData.color}80, ${activeData.color})` }}
+              className="absolute inset-0 rounded-full origin-left"
+              style={{
+                background: `linear-gradient(to right, ${activeData.color}80, ${activeData.color})`,
+                boxShadow: `0 0 10px ${activeData.color}`,
+              }}
               animate={{
-                width: `${((displayActive + 1) / PIPELINE_NODES.length) * 100}%`,
-                boxShadow: `0 0 12px ${activeData.color}`,
+                scaleX: (displayActive + 1) / PIPELINE_NODES.length,
               }}
               transition={{ duration: 0.5, ease: 'easeInOut' }}
             />
             {/* Traveling particle */}
             {animateActive && (
               <motion.div
-                className="absolute top-0 h-full w-8 rounded-full"
-                style={{
-                  background: `linear-gradient(to right, transparent, ${activeData.color}, transparent)`,
-                  filter: `blur(2px)`,
-                }}
-                animate={{ left: ['-5%', '105%'] }}
+                className="absolute inset-0 pointer-events-none"
+                animate={{ x: ['-10%', '105%'] }}
                 transition={{ duration: TOTAL_DURATION, repeat: Infinity, ease: 'linear' }}
-              />
+              >
+                <div
+                  className="h-full w-8 rounded-full opacity-90"
+                  style={{
+                    background: `linear-gradient(to right, transparent, ${activeData.color}, transparent)`,
+                  }}
+                />
+              </motion.div>
             )}
           </div>
 
@@ -179,10 +205,21 @@ export function HeroPipeline({ className }: { className?: string }) {
               return (
                 <motion.div
                   key={node.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isActive}
                   onMouseEnter={() => setHoveredNode(idx)}
                   onMouseLeave={() => setHoveredNode(null)}
+                  onFocus={() => setHoveredNode(idx)}
+                  onBlur={() => setHoveredNode(null)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      setHoveredNode(idx)
+                    }
+                  }}
                   className={cn(
-                    'relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-300',
+                    'relative flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-colors duration-300 outline-none focus-visible:ring-2 focus-visible:ring-primary',
                     isActive
                       ? 'bg-surface shadow-md'
                       : 'hover:bg-surface/60',
@@ -259,17 +296,19 @@ export function HeroPipeline({ className }: { className?: string }) {
                     >
                       {node.label}
                     </p>
-                    {isActive && (
-                      <motion.p
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="text-xs mt-0.5 leading-none"
+                    <div
+                      className={cn(
+                        'grid transition-[grid-template-rows,opacity] duration-200 ease-out',
+                        isActive ? 'grid-rows-[1fr] opacity-100 mt-0.5' : 'grid-rows-[0fr] opacity-0'
+                      )}
+                    >
+                      <p
+                        className="overflow-hidden text-xs leading-none"
                         style={{ color: 'hsl(215 15% 55%)' }}
                       >
                         {node.description}
-                      </motion.p>
-                    )}
+                      </p>
+                    </div>
                   </div>
 
                   {/* Step number / status */}
@@ -285,12 +324,14 @@ export function HeroPipeline({ className }: { className?: string }) {
           </div>
         </div>
 
-        {/* Outer glow effect */}
+        {/* Outer glow effect (pre-feathered radial gradient, no blur filter pass) */}
         <motion.div
-          className="absolute inset-0 rounded-2xl -z-10 blur-2xl"
-          animate={animateActive ? { opacity: [0.15, 0.25, 0.15] } : { opacity: 0.18 }}
+          className="pointer-events-none absolute -inset-6 rounded-3xl -z-10"
+          animate={animateActive ? { opacity: [0.45, 0.75, 0.45] } : { opacity: 0.55 }}
           transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-          style={{ background: `radial-gradient(ellipse at center, ${activeData.color}30 0%, transparent 70%)` }}
+          style={{
+            background: `radial-gradient(ellipse at center, ${activeData.color}26 0%, ${activeData.color}0d 45%, transparent 72%)`,
+          }}
         />
       </motion.div>
 

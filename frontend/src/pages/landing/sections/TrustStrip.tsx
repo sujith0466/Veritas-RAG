@@ -23,15 +23,14 @@ export function TrustStrip() {
 
       <Stagger className="flex flex-wrap justify-center gap-4 md:gap-8" staggerDelay={0.1}>
         {BADGES.map((badge) => (
-          <FadeUp key={badge.label} yOffset={10}>
-            <motion.div
-              whileHover={{ y: -3, scale: 1.05 }}
-              className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors px-4 py-2 rounded-lg bg-surface/30 backdrop-blur-sm border border-border/40 shadow-sm cursor-default"
-            >
-              <badge.icon className="w-4 h-4 opacity-70" />
-              <span className="text-sm font-medium">{badge.label}</span>
-            </motion.div>
-          </FadeUp>
+          <motion.div
+            key={badge.label}
+            whileHover={{ y: -3, scale: 1.05 }}
+            className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors px-4 py-2 rounded-lg bg-surface/30 backdrop-blur-sm border border-border/40 shadow-sm cursor-default"
+          >
+            <badge.icon className="w-4 h-4 opacity-70" />
+            <span className="text-sm font-medium">{badge.label}</span>
+          </motion.div>
         ))}
       </Stagger>
     </div>

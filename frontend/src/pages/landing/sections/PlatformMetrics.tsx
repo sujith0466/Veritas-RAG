@@ -1,6 +1,5 @@
 import { AnimatedCounter } from '@/components/landing/AnimatedCounter'
 import { Stagger } from '@/components/motion/Stagger'
-import { FadeUp } from '@/components/motion/FadeUp'
 
 const METRICS = [
   {
@@ -34,9 +33,8 @@ export function PlatformMetrics() {
       <div className="container mx-auto px-4 md:px-8 max-w-7xl">
         <Stagger className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 lg:gap-8 divide-y md:divide-y-0 md:divide-x divide-border/40" staggerDelay={0.1}>
           {METRICS.map((metric) => (
-            <FadeUp
+            <div
               key={metric.label}
-              yOffset={20}
               className="flex flex-col items-center text-center pt-8 md:pt-0 px-4 group"
             >
               <div className="text-4xl md:text-5xl font-bold text-foreground mb-4">
@@ -51,7 +49,7 @@ export function PlatformMetrics() {
               <p className="text-sm text-muted-foreground leading-relaxed">
                 {metric.description}
               </p>
-            </FadeUp>
+            </div>
           ))}
         </Stagger>
       </div>

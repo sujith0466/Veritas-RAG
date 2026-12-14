@@ -12,13 +12,14 @@ import { UseCases } from './sections/UseCases'
 import { FAQ } from './sections/FAQ'
 import { FinalCTA } from './sections/FinalCTA'
 import { Footer } from '@/components/landing/Footer'
-import { LayeredSection, getLayeredAnchorTop } from './components/LayeredSection'
+import { LayeredSection, LayeredStackProvider, getLayeredAnchorTop } from './components/LayeredSection'
 import { SectionCinematicBackground } from '@/components/landing/background/SectionCinematicBackground'
 
 const SCROLL_STORAGE_KEY = 'veritas-rag:landing-scroll'
 
 export function LandingPage() {
   const location = useLocation()
+  const stackRef = useRef<HTMLDivElement>(null)
   const hasRestoredRef = useRef(false)
   const userInteractedRef = useRef(false)
 
@@ -163,13 +164,15 @@ export function LandingPage() {
   }, [])
 
   return (
-    <motion.div
-      initial={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.2, ease: 'easeOut' }}
-      data-landing-stack="true"
-      className="flex flex-col w-full"
-    >
+    <LayeredStackProvider stackRef={stackRef}>
+      <motion.div
+        ref={stackRef}
+        initial={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
+        data-landing-stack="true"
+        className="flex flex-col w-full"
+      >
       <LayeredSection index={0} sectionId="hero" surface="transparent">
         <HeroSection />
       </LayeredSection>
@@ -199,5 +202,6 @@ export function LandingPage() {
         <Footer />
       </LayeredSection>
     </motion.div>
+    </LayeredStackProvider>
   )
 }

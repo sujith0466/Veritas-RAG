@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AmbientGradient } from './AmbientGradient'
 import { ArchitecturalPipeline } from './ArchitecturalPipeline'
 
 export function LandingBackground() {
   const [isOccluded, setIsOccluded] = useState(false)
+  const platformLayerRef = useRef<Element | null>(null)
 
   useEffect(() => {
     let rafId = 0
 
     const checkOcclusion = () => {
       rafId = 0
-      const platformLayer = document.querySelector('[data-layered-section="platform-showcase"]')
+      if (!platformLayerRef.current || !platformLayerRef.current.isConnected) {
+        platformLayerRef.current = document.querySelector('[data-layered-section="platform-showcase"]')
+      }
+      const platformLayer = platformLayerRef.current
       const occluded = platformLayer ? platformLayer.getBoundingClientRect().top <= 0 : false
       setIsOccluded((prev) => (prev === occluded ? prev : occluded))
     }

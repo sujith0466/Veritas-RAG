@@ -166,13 +166,35 @@ const ARCHITECTURE_STEPS: ArchitectureStep[] = [
 
 const AUTO_CYCLE_INTERVAL = 3200
 
+function ArchitectureAutoTicker({
+  isInView,
+  isHovering,
+  shouldReduceMotion,
+  onTick,
+}: {
+  isInView: boolean
+  isHovering: boolean
+  shouldReduceMotion: boolean
+  onTick: () => void
+}) {
+  const isFastScrolling = useScrollVelocity()
+  const active = !shouldReduceMotion && isInView && !isFastScrolling && !isHovering
+
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(onTick, AUTO_CYCLE_INTERVAL)
+    return () => clearInterval(timer)
+  }, [active, onTick])
+
+  return null
+}
+
 export function ArchitectureOverview() {
   const [activeStepIndex, setActiveStepIndex] = useState(0)
   const [isHovering, setIsHovering] = useState(false)
   const [isInView, setIsInView] = useState(true)
   const shouldReduceMotion = useReducedMotion()
-  const isFastScrolling = useScrollVelocity()
-  const animateActive = !shouldReduceMotion && isInView && !isFastScrolling
+  const animateActive = !shouldReduceMotion && isInView
   const sectionRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -189,16 +211,9 @@ export function ArchitectureOverview() {
     return () => observer.disconnect()
   }, [])
 
-  // Auto-cycle through pipeline stages when visible and not actively hovering or fast-scrolling
-  useEffect(() => {
-    if (!animateActive || isHovering) return
-
-    const timer = setInterval(() => {
-      setActiveStepIndex((prev) => (prev + 1) % ARCHITECTURE_STEPS.length)
-    }, AUTO_CYCLE_INTERVAL)
-
-    return () => clearInterval(timer)
-  }, [animateActive, isHovering])
+  const handleAutoTick = useCallback(() => {
+    setActiveStepIndex((prev) => (prev + 1) % ARCHITECTURE_STEPS.length)
+  }, [])
 
   const handleStepSelect = useCallback((index: number) => {
     setActiveStepIndex(index)
@@ -213,6 +228,12 @@ export function ArchitectureOverview() {
       aria-label="How Veritas RAG Works Pipeline Architecture"
       className="py-28 md:py-36 bg-background relative overflow-hidden border-t border-border/70"
     >
+      <ArchitectureAutoTicker
+        isInView={isInView}
+        isHovering={isHovering}
+        shouldReduceMotion={Boolean(shouldReduceMotion)}
+        onTick={handleAutoTick}
+      />
       <div className="container mx-auto px-4 md:px-8 max-w-6xl relative z-10">
         {/* ─── Header & Subtitle ─── */}
         <FadeUp>
@@ -230,7 +251,7 @@ export function ArchitectureOverview() {
           <div className="max-w-4xl mx-auto mb-14 bg-surface/80 backdrop-blur-md rounded-2xl border border-border/80 p-4 shadow-card flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3 w-full sm:w-auto">
               <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary flex-shrink-0">
-                <Activity className="w-4 h-4 animate-pulse" />
+                <Activity className={cn('w-4 h-4', animateActive && 'animate-pulse')} />
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
@@ -272,28 +293,30 @@ export function ArchitectureOverview() {
           <div className="absolute top-8 bottom-12 left-6 md:left-1/2 -translate-x-1/2 w-8 flex flex-col items-center pointer-events-none z-0">
             {/* Outer soft track */}
             <div className="w-1 h-full bg-border/60 rounded-full relative overflow-hidden">
-              {/* Vertical Laser Pulse Core */}
+              {/* Vertical Laser Pulse Core (GPU scaleY) */}
               <motion.div
-                className="absolute left-0 right-0 w-full bg-gradient-to-b from-teal-600 via-sky-500 to-emerald-500 rounded-full"
-                style={{
-                  height: `${((activeStepIndex + 1) / ARCHITECTURE_STEPS.length) * 100}%`,
+                className="absolute inset-0 w-full bg-gradient-to-b from-teal-600 via-sky-500 to-emerald-500 rounded-full origin-top"
+                animate={{
+                  scaleY: (activeStepIndex + 1) / ARCHITECTURE_STEPS.length,
                 }}
                 transition={{ duration: 0.5, ease: 'easeInOut' }}
               />
 
-              {/* Traveling light particle */}
+              {/* Traveling light particle (GPU translateY) */}
               {animateActive && (
                 <motion.div
-                  className="absolute left-0 right-0 h-16 w-full bg-gradient-to-b from-transparent via-white to-transparent"
+                  className="absolute inset-0 pointer-events-none"
                   animate={{
-                    top: ['-10%', '100%'],
+                    y: ['-10%', '100%'],
                   }}
                   transition={{
                     duration: 3.6,
                     repeat: Infinity,
                     ease: 'linear',
                   }}
-                />
+                >
+                  <div className="h-16 w-full bg-gradient-to-b from-transparent via-white to-transparent" />
+                </motion.div>
               )}
             </div>
           </div>
@@ -321,7 +344,7 @@ export function ArchitectureOverview() {
                   {/* Spine Node Anchor Hub (Circle on the rail) */}
                   <div
                     className={cn(
-                      'absolute left-6 md:left-1/2 -translate-x-1/2 w-7 h-7 rounded-full flex items-center justify-center transition-all duration-300 z-20',
+                      'absolute left-6 md:left-1/2 -translate-x-1/2 w-7 h-7 rounded-full flex items-center justify-center transition-[transform,border-color,box-shadow,background-color] duration-300 z-20',
                       isActive
                         ? 'bg-surface ring-4 ring-teal-500/20 shadow-md border-2 border-teal-600 scale-110'
                         : isPast

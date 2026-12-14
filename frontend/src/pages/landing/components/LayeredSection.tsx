@@ -1,9 +1,73 @@
-import { useEffect, useRef, useState } from 'react'
-import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
 import { cn } from '@/utils/cn'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 
 export type LayeredSectionSurface = 'transparent' | 'background' | 'surface'
+
+interface LayeredStackContextValue {
+  layoutVersion: number
+}
+
+const LayeredStackContext = createContext<LayeredStackContextValue | null>(null)
+const LayeredSectionProgressContext = createContext<MotionValue<number> | null>(null)
+
+/**
+ * Provides a single shared ResizeObserver + resize listener for the entire
+ * `LayeredSection` stack so downstream sections recalculate bounds cleanly
+ * when dynamic content (tabs, accordions) changes height.
+ */
+export function LayeredStackProvider({
+  stackRef,
+  children,
+}: {
+  stackRef: React.RefObject<HTMLDivElement | null>
+  children: React.ReactNode
+}) {
+  const [layoutVersion, setLayoutVersion] = useState(0)
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const stackEl = stackRef.current
+    if (!stackEl) return
+
+    let rafId = 0
+    const bumpVersion = () => {
+      if (rafId) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        setLayoutVersion((v) => v + 1)
+      })
+    }
+
+    let resizeObserver: ResizeObserver | undefined
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(bumpVersion)
+      resizeObserver.observe(stackEl)
+      for (const child of Array.from(stackEl.children)) {
+        resizeObserver.observe(child)
+      }
+    }
+
+    window.addEventListener('resize', bumpVersion, { passive: true })
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId)
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', bumpVersion)
+    }
+  }, [stackRef])
+
+  return (
+    <LayeredStackContext.Provider value={{ layoutVersion }}>
+      {children}
+    </LayeredStackContext.Provider>
+  )
+}
+
+export function useLayeredStackLayoutVersion(): number | null {
+  const ctx = useContext(LayeredStackContext)
+  return ctx ? ctx.layoutVersion : null
+}
 
 /**
  * Returns the true document-flow top offset (in px) of an element inside a
@@ -39,11 +103,14 @@ export function useLayeredScrollProgress(
   targetRef: React.RefObject<HTMLElement | null>,
   enabled: boolean
 ) {
+  const sharedSectionProgress = useContext(LayeredSectionProgressContext)
+  const stackLayoutVersion = useLayeredStackLayoutVersion()
   const { scrollY } = useScroll()
   const [scrollRange, setScrollRange] = useState<[number, number]>([0, 1000])
 
   useEffect(() => {
-    if (!enabled) return
+    // When enclosed in a LayeredSection with shared progress, skip duplicate range tracking
+    if (sharedSectionProgress || !enabled) return
     const el = targetRef.current
     if (!el || typeof window === 'undefined') return
 
@@ -60,6 +127,9 @@ export function useLayeredScrollProgress(
 
     updateRange()
 
+    // If inside LayeredStackProvider, stackLayoutVersion drives updates without extra resize listeners
+    if (stackLayoutVersion !== null) return
+
     let rafId = 0
     const scheduleUpdate = () => {
       if (rafId) return
@@ -74,15 +144,17 @@ export function useLayeredScrollProgress(
       if (rafId) window.cancelAnimationFrame(rafId)
       window.removeEventListener('resize', scheduleUpdate)
     }
-  }, [enabled, targetRef])
+  }, [enabled, targetRef, sharedSectionProgress, stackLayoutVersion])
 
   const rawProgress = useTransform(scrollY, scrollRange, [0, 1], { clamp: true })
-  return useSpring(rawProgress, {
+  const localSmoothProgress = useSpring(rawProgress, {
     stiffness: 220,
     damping: 30,
     mass: 0.4,
     restDelta: 0.001,
   })
+
+  return sharedSectionProgress ?? localSmoothProgress
 }
 
 interface LayeredSectionProps {
@@ -203,10 +275,21 @@ export function LayeredSection({
   const nextLayerRef = useRef<HTMLElement | null>(null)
   const shouldReduceMotion = useReducedMotion()
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
+  const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [stickyTop, setStickyTop] = useState<number>(0)
   const [hasNextLayer, setHasNextLayer] = useState<boolean>(false)
+  const [layerScrollRange, setLayerScrollRange] = useState<[number, number]>([0, 1000])
 
   const enableLayeredScroll = isDesktop && !shouldReduceMotion && !prefersReducedMotion
+
+  const { scrollY } = useScroll()
+  const rawLayerProgress = useTransform(scrollY, layerScrollRange, [0, 1], { clamp: true })
+  const smoothLayerProgress = useSpring(rawLayerProgress, {
+    stiffness: 220,
+    damping: 30,
+    mass: 0.4,
+    restDelta: 0.001,
+  })
 
   useEffect(() => {
     if (!enableLayeredScroll) {
@@ -234,7 +317,7 @@ export function LayeredSection({
     const el = layerRef.current
     if (!el) return
 
-    const updateStickyTop = () => {
+    const updateMetrics = () => {
       const viewportHeight = window.innerHeight || 0
       const sectionHeight = el.offsetHeight || 0
       const nextTop =
@@ -242,16 +325,26 @@ export function LayeredSection({
           ? Math.round(viewportHeight - sectionHeight)
           : 0
       setStickyTop((prev) => (prev === nextTop ? prev : nextTop))
+
+      const vh = viewportHeight || 900
+      const anchorTop = getLayeredAnchorTop(el)
+      const height = sectionHeight || vh
+      const start = Math.max(0, Math.round(anchorTop - vh))
+      const end = Math.max(start + 300, Math.round(anchorTop + height))
+      setLayerScrollRange((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
     }
 
-    updateStickyTop()
+    updateMetrics()
+
+    // When inside LayeredStackProvider, shared ResizeObserver/resize drives stackLayoutVersion
+    if (stackLayoutVersion !== null) return
 
     let rafId = 0
     const scheduleStickyUpdate = () => {
       if (rafId) return
       rafId = window.requestAnimationFrame(() => {
         rafId = 0
-        updateStickyTop()
+        updateMetrics()
       })
     }
 
@@ -261,26 +354,31 @@ export function LayeredSection({
       resizeObserver.observe(el)
     }
 
-    window.addEventListener('resize', updateStickyTop, { passive: true })
+    window.addEventListener('resize', updateMetrics, { passive: true })
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId)
       resizeObserver?.disconnect()
-      window.removeEventListener('resize', updateStickyTop)
+      window.removeEventListener('resize', updateMetrics)
     }
-  }, [enableLayeredScroll])
+  }, [enableLayeredScroll, stackLayoutVersion])
 
   const isOverlayLayer = index > 0
+  const contentWithProgress = (
+    <LayeredSectionProgressContext.Provider value={smoothLayerProgress}>
+      {children}
+    </LayeredSectionProgressContext.Provider>
+  )
   const contentWithExit =
     enableLayeredScroll && hasNextLayer ? (
       <LayeredOutgoingEffects
         nextLayerRef={nextLayerRef}
         isTransparentSurface={surface === 'transparent'}
       >
-        {children}
+        {contentWithProgress}
       </LayeredOutgoingEffects>
     ) : (
-      children
+      contentWithProgress
     )
 
   return (

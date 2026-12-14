@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useInView, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
-import { getLayeredAnchorTop } from '@/pages/landing/components/LayeredSection'
+import { getLayeredAnchorTop, useLayeredStackLayoutVersion } from '@/pages/landing/components/LayeredSection'
 import { Scene01Platform } from './scenes/Scene01Platform'
 import { Scene02Why } from './scenes/Scene02Why'
 import { Scene03Security } from './scenes/Scene03Security'
-import { Scene04Architecture } from './scenes/Scene04Architecture'
-import { Scene05UseCases } from './scenes/Scene05UseCases'
-import { Scene06Faq } from './scenes/Scene06Faq'
-import { Scene07Closing } from './scenes/Scene07Closing'
+
+const Scene04Architecture = lazy(() =>
+  import('./scenes/Scene04Architecture').then((m) => ({ default: m.Scene04Architecture }))
+)
+const Scene05UseCases = lazy(() =>
+  import('./scenes/Scene05UseCases').then((m) => ({ default: m.Scene05UseCases }))
+)
+const Scene06Faq = lazy(() =>
+  import('./scenes/Scene06Faq').then((m) => ({ default: m.Scene06Faq }))
+)
+const Scene07Closing = lazy(() =>
+  import('./scenes/Scene07Closing').then((m) => ({ default: m.Scene07Closing }))
+)
 
 export type SectionBackgroundVariant =
   | 'platform'
@@ -44,6 +53,7 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
   const isInView = useInView(containerRef, { margin: '200px 0px' })
 
   const { scrollY } = useScroll()
+  const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [scrollRange, setScrollRange] = useState<[number, number]>([0, 1200])
 
   useEffect(() => {
@@ -64,6 +74,8 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
     }
 
     updateRange()
+
+    if (stackLayoutVersion !== null) return
 
     let rafId = 0
     const scheduleUpdate = () => {
@@ -86,7 +98,7 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
       resizeObserver?.disconnect()
       window.removeEventListener('resize', scheduleUpdate)
     }
-  }, [enableMotion])
+  }, [enableMotion, stackLayoutVersion])
 
   const rawProgress = useTransform(scrollY, scrollRange, [0, 1], { clamp: true })
   const smoothProgress = useSpring(rawProgress, BG_SPRING_CONFIG)
@@ -103,10 +115,14 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
       {variant === 'platform' && <Scene01Platform {...sceneProps} />}
       {variant === 'why' && <Scene02Why {...sceneProps} />}
       {variant === 'security' && <Scene03Security {...sceneProps} />}
-      {variant === 'architecture' && <Scene04Architecture {...sceneProps} />}
-      {variant === 'use-cases' && <Scene05UseCases {...sceneProps} />}
-      {variant === 'faq' && <Scene06Faq {...sceneProps} />}
-      {variant === 'closing' && <Scene07Closing {...sceneProps} />}
+      {(variant === 'architecture' || variant === 'use-cases' || variant === 'faq' || variant === 'closing') && (
+        <Suspense fallback={null}>
+          {variant === 'architecture' && <Scene04Architecture {...sceneProps} />}
+          {variant === 'use-cases' && <Scene05UseCases {...sceneProps} />}
+          {variant === 'faq' && <Scene06Faq {...sceneProps} />}
+          {variant === 'closing' && <Scene07Closing {...sceneProps} />}
+        </Suspense>
+      )}
     </div>
   )
 }
