@@ -32,27 +32,28 @@ function PasswordVisibilityToggle({ isVisible, onToggle, ariaLabel }: PasswordVi
   const shouldReduceMotion = useReducedMotion()
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={onToggle}
       aria-label={ariaLabel}
       title={ariaLabel}
       aria-pressed={isVisible}
-      className="p-1 rounded text-muted-foreground hover:text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-colors inline-flex items-center justify-center cursor-pointer"
+      whileTap={shouldReduceMotion ? undefined : { scale: 0.9 }}
+      className="p-1 rounded text-foreground/75 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors inline-flex items-center justify-center cursor-pointer"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={isVisible ? 'visible' : 'hidden'}
-          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, rotate: isVisible ? -8 : 8 }}
+          initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, rotate: isVisible ? -12 : 12 }}
           animate={{ opacity: 1, scale: 1, rotate: 0 }}
-          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8, rotate: isVisible ? 8 : -8 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
+          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.72, rotate: isVisible ? 12 : -12 }}
+          transition={{ duration: shouldReduceMotion ? 0.08 : 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="inline-flex items-center justify-center"
         >
           {isVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
         </motion.span>
       </AnimatePresence>
-    </button>
+    </motion.button>
   )
 }
 
@@ -118,7 +119,7 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
       className="space-y-5"
     >
       <div className="space-y-2.5">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email" className="text-foreground/95 font-medium">Email</Label>
         <Input
           id="email"
           type="email"
@@ -126,8 +127,8 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
           autoComplete="email"
           autoFocus
           onFocus={() => onFocusChange?.('email')}
-
-          leftIcon={<Mail className="h-4 w-4" />}
+          className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+          leftIcon={<Mail className="h-4 w-4 text-foreground/75" />}
           error={errors.email?.message}
           {...register('email')}
         />
@@ -135,7 +136,7 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
 
       <div className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password" className="text-foreground/95 font-medium">Password</Label>
           <ForgotPasswordLink />
         </div>
         <Input
@@ -143,8 +144,8 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
           type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           onFocus={() => onFocusChange?.(showPassword ? 'password_visible' : 'password')}
-
-          leftIcon={<Lock className="h-4 w-4" />}
+          className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+          leftIcon={<Lock className="h-4 w-4 text-foreground/75" />}
           rightIcon={
             <PasswordVisibilityToggle
               isVisible={showPassword}
@@ -243,12 +244,13 @@ export function IdentityRegisterForm({ onSuccess, onFocusChange, onError }: Base
       className="space-y-5"
     >
       <div className="space-y-2">
-        <Label htmlFor="fullName">Full Name</Label>
+        <Label htmlFor="fullName" className="text-foreground/95 font-medium">Full Name</Label>
         <Input
           id="fullName"
           placeholder="Jane Doe"
           onFocus={() => onFocusChange?.('idle')}
-          leftIcon={<User className="h-4 w-4 text-muted-foreground" />}
+          className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+          leftIcon={<User className="h-4 w-4 text-foreground/75" />}
           error={errors.fullName?.message}
           {...register('fullName')}
         />
@@ -258,13 +260,14 @@ export function IdentityRegisterForm({ onSuccess, onFocusChange, onError }: Base
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email" className="text-foreground/95 font-medium">Email</Label>
         <Input
           id="email"
           type="email"
           placeholder="jane@example.com"
           onFocus={() => onFocusChange?.('email')}
-          leftIcon={<Mail className="h-4 w-4 text-muted-foreground" />}
+          className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+          leftIcon={<Mail className="h-4 w-4 text-foreground/75" />}
           error={errors.email?.message}
           {...register('email')}
         />
@@ -275,12 +278,13 @@ export function IdentityRegisterForm({ onSuccess, onFocusChange, onError }: Base
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-2">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password" className="text-foreground/95 font-medium">Password</Label>
           <Input
             id="password"
             type={showPassword ? "text" : "password"}
             onFocus={() => onFocusChange?.(showPassword ? 'password_visible' : 'password')}
-            leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
+            className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+            leftIcon={<Lock className="h-4 w-4 text-foreground/75" />}
             rightIcon={
               <PasswordVisibilityToggle
                 isVisible={showPassword}
@@ -300,12 +304,13 @@ export function IdentityRegisterForm({ onSuccess, onFocusChange, onError }: Base
           )}
         </div>
         <div className="space-y-2">
-          <Label htmlFor="confirmPassword">Confirm Password</Label>
+          <Label htmlFor="confirmPassword" className="text-foreground/95 font-medium">Confirm Password</Label>
           <Input
             id="confirmPassword"
             type={showConfirmPassword ? "text" : "password"}
             onFocus={() => onFocusChange?.(showConfirmPassword ? 'password_visible' : 'password')}
-            leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
+            className="bg-black/25 border-white/20 text-foreground placeholder:text-slate-400/80 focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:border-teal-400/60"
+            leftIcon={<Lock className="h-4 w-4 text-foreground/75" />}
             rightIcon={
               <PasswordVisibilityToggle
                 isVisible={showConfirmPassword}

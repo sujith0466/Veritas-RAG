@@ -121,8 +121,15 @@ class StartupValidator:
         """Verify environment variables and configuration objects."""
         # Pydantic BaseSettings already enforces most requirements at instantiation.
         # We verify that standard critical config objects exist.
-        if not self.settings.database.url:
-            self._fail("Missing database.url configuration")
+        db_errors = self.settings.database.validate_configuration(
+            is_production_like=self.settings.app.is_production_like
+        )
+        if db_errors:
+            self._fail("; ".join(db_errors))
+        for db_warn in self.settings.database.check_production_warnings(
+            is_production_like=self.settings.app.is_production_like
+        ):
+            logger.warning("Database production configuration warning", detail=db_warn)
         if not self.settings.qdrant.host:
             self._fail("Missing qdrant.host configuration")
         if not self.settings.embeddings.default_provider:

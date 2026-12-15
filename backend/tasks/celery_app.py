@@ -12,6 +12,7 @@ Task queues (reserved for future milestones):
 """
 
 import os
+import ssl
 
 from celery import Celery
 
@@ -49,10 +50,18 @@ def create_celery_app() -> Celery:
             "backend.tasks.dns_verification",
             "backend.tasks.idp_health",
             "backend.tasks.evaluation",
+            "backend.tasks.dlq_recovery",
         ],
     )
 
+    ssl_options: dict[str, object] = {}
+    if settings.redis.celery_broker_url.startswith("rediss://"):
+        ssl_options["broker_use_ssl"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+    if settings.redis.celery_result_backend.startswith("rediss://"):
+        ssl_options["redis_backend_use_ssl"] = {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+
     app.conf.update(
+        **ssl_options,
         # Serialisation
         task_serializer="json",
         result_serializer="json",
@@ -64,7 +73,7 @@ def create_celery_app() -> Celery:
         task_acks_late=True,
         task_reject_on_worker_lost=True,
         broker_connection_retry_on_startup=True,
-        broker_transport_options={"visibility_timeout": 1800},
+        broker_transport_options={"visibility_timeout": 7800},
         # Result expiry: 24 hours
         result_expires=86_400,
         # Rate limiting (unset globally to avoid throttling internal pipeline stages)
@@ -171,6 +180,16 @@ def create_celery_app() -> Celery:
             "sweep-role-decision-reminders": {
                 "task": "backend.tasks.ownership_transfers.sweep_role_decision_reminders",
                 "schedule": 3600.0, # Every 1 hour
+                "options": {"queue": "default"},
+            },
+            "redis-dlq-recovery": {
+                "task": "backend.tasks.dlq_recovery.recover_redis_dlqs_task",
+                "schedule": 900.0, # Every 15 minutes
+                "options": {"queue": "default"},
+            },
+            "abandoned-pending-uploads-sweep": {
+                "task": "documents.sweep_abandoned_pending_uploads",
+                "schedule": 1800.0, # Every 30 minutes
                 "options": {"queue": "default"},
             },
         },

@@ -9,6 +9,7 @@ AsyncSession. It creates its own isolated sessions via get_session_factory()
 to avoid asyncpg "another operation is in progress" errors during streaming.
 """
 import asyncio
+import time
 from typing import Any
 import weakref
 
@@ -27,9 +28,13 @@ class SparseIndexManager:
         self,
         sparse_provider: BaseSparseSearchProvider | Any,
         redis: Any | None = None,
+        degraded_ttl_seconds: float = 30.0,
     ):
         self.sparse_provider = sparse_provider
         self._redis = redis
+        self.degraded_ttl_seconds = degraded_ttl_seconds
+        self._last_verified_at: dict[str, float] = {}
+        self._degraded_tenants: set[str] = set()
         self._loop_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, asyncio.Lock]] = weakref.WeakKeyDictionary()
         self._fallback_locks: dict[str, asyncio.Lock] = {}
 
@@ -71,22 +76,37 @@ class SparseIndexManager:
         if not self.is_initialized(tenant_id):
             return True
 
+        now = time.monotonic()
         if self.redis:
             try:
                 ver_str = await self.redis.get(f"raguard:bm25:version:{tenant_id}")
+                self._last_verified_at[tenant_id] = now
+                self._degraded_tenants.discard(tenant_id)
                 if ver_str is not None:
                     current_ver = int(ver_str)
                     idx = self.sparse_provider._indices.get(tenant_id)
                     local_ver = getattr(idx, "version", 0) if idx else 0
                     if local_ver < current_ver:
                         return True
+                return False
             except Exception as exc:
-                # Option A: Availability-first fallback with degraded consistency telemetry
+                self._degraded_tenants.add(tenant_id)
+                last_ok = self._last_verified_at.get(tenant_id)
+                if last_ok is None:
+                    # Start bounded grace window on first Redis failure so transient blips
+                    # fall back to the local index without triggering immediate rebuild storms.
+                    self._last_verified_at[tenant_id] = now
+                    within_grace = True
+                else:
+                    within_grace = (now - last_ok) < self.degraded_ttl_seconds
                 logger.warning(
-                    "Redis BM25 version check failed; operating with degraded consistency",
+                    "Redis BM25 version check failed; operating with bounded degraded consistency",
                     tenant_id=tenant_id,
+                    within_grace=within_grace,
                     error=str(exc),
                 )
+                return not within_grace
+
         return False
 
     async def ensure_index(self, tenant_id: str) -> None:
@@ -129,6 +149,7 @@ class SparseIndexManager:
                     error=str(exc),
                 )
 
+        self._last_verified_at[tenant_id] = time.monotonic()
         self.clear_index(tenant_id)
 
         session_factory = get_session_factory()
@@ -156,6 +177,7 @@ class SparseIndexManager:
         """Clear local index and increment the shared Redis version counter for the tenant."""
         lock = await self._get_tenant_lock(tenant_id)
         async with lock:
+            self._last_verified_at[tenant_id] = time.monotonic()
             self.clear_index(tenant_id)
             new_ver = 1
             if self.redis:

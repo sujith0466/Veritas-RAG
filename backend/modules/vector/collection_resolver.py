@@ -15,7 +15,7 @@ _KNOWN_MODEL_DIMENSIONS: dict[str, int] = {
     "BAAI/bge-large-en-v1.5": 1024,
     # OpenAI
     "text-embedding-3-small": 1536,
-    "text-embedding-3-large": 3072,
+    "text-embedding-3-large": 1536,
     "text-embedding-ada-002": 1536,
     # Cohere
     "embed-english-v3.0": 1024,

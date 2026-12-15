@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   RefreshCw,
@@ -6,10 +7,12 @@ import {
   Search,
   X,
   Globe,
+  AlertTriangle,
 } from 'lucide-react'
 import { PageTransition } from '@/components/layouts'
 import { Button, PageHeader } from '@/components/common'
-import { documentService } from '@/services/documentService'
+import { documentService, type DlqJobRecord } from '@/services/documentService'
+import { useWorkspaceStore } from '@/stores/workspaceStore'
 import type { DocumentResponse, ProcessingStatusResponse } from '@/types'
 import {
   UploadDropzone,
@@ -20,10 +23,24 @@ import {
   AddWebsiteDialog,
 } from './components'
 
+const VALID_STATUS_FILTERS = new Set(['ALL', 'READY', 'EXTRACTING', 'FAILED', 'ARCHIVED'])
+
+function parseStatusParam(raw: string | null): string {
+  const normalized = (raw || '').trim().toUpperCase()
+  return VALID_STATUS_FILTERS.has(normalized) ? normalized : 'ALL'
+}
+
 export function DocumentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspace?.id ?? null)
   const [documents, setDocuments] = React.useState<DocumentResponse[]>([])
   const [isLoading, setIsLoading] = React.useState(true)
-  const [statusFilter, setStatusFilter] = React.useState<string>('ALL')
+  const [statusFilter, setStatusFilter] = React.useState<string>(() =>
+    parseStatusParam(searchParams.get('status'))
+  )
+  const [dlqJobs, setDlqJobs] = React.useState<DlqJobRecord[]>([])
+  const [isDlqLoading, setIsDlqLoading] = React.useState(false)
+  const [dlqError, setDlqError] = React.useState<string | null>(null)
   const [searchQuery, setSearchQuery] = React.useState<string>('')
   const [debouncedSearch, setDebouncedSearch] = React.useState<string>('')
 
@@ -79,9 +96,43 @@ export function DocumentsPage() {
   }, [page, pageSize, statusFilter, debouncedSearch, sortBy, sortOrder])
 
   React.useEffect(() => {
+    const paramStatus = parseStatusParam(searchParams.get('status'))
+    setStatusFilter((prev) => (prev === paramStatus ? prev : paramStatus))
+  }, [searchParams])
+
+  React.useEffect(() => {
     setIsLoading(true)
     fetchDocuments()
   }, [fetchDocuments])
+
+  React.useEffect(() => {
+    if (statusFilter !== 'FAILED' || !currentWorkspaceId) {
+      setDlqJobs([])
+      setDlqError(null)
+      setIsDlqLoading(false)
+      return
+    }
+    let cancelled = false
+    setIsDlqLoading(true)
+    setDlqError(null)
+    documentService
+      .listDlqJobs(currentWorkspaceId, 1, 25)
+      .then((jobs) => {
+        if (!cancelled) setDlqJobs(Array.isArray(jobs) ? jobs : [])
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDlqJobs([])
+          setDlqError('Unable to load failed processing job diagnostics.')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsDlqLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [statusFilter, currentWorkspaceId])
 
   // Restore in-flight polling from sessionStorage on mount
   React.useEffect(() => {
@@ -459,6 +510,13 @@ export function DocumentsPage() {
                 onClick={() => {
                   setStatusFilter(opt.value)
                   setPage(1)
+                  const next = new URLSearchParams(searchParams)
+                  if (opt.value === 'ALL') {
+                    next.delete('status')
+                  } else {
+                    next.set('status', opt.value)
+                  }
+                  setSearchParams(next, { replace: true })
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
                   statusFilter === opt.value
@@ -491,6 +549,74 @@ export function DocumentsPage() {
             )}
           </div>
         </div>
+
+        {statusFilter === 'FAILED' && (
+          <div className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.04] p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-rose-500">
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+                <span>Failed &amp; Dead-Letter Queue (DLQ) Job Diagnostics</span>
+              </div>
+              <span className="text-[11px] font-mono text-muted-foreground">
+                {isDlqLoading ? 'Loading...' : `${dlqJobs.length} job(s)`}
+              </span>
+            </div>
+            {dlqError ? (
+              <p className="text-xs text-rose-400">{dlqError}</p>
+            ) : !isDlqLoading && dlqJobs.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                No active DLQ or failed processing jobs recorded for this workspace.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {dlqJobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/70 px-3 py-2 text-xs"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
+                            job.status === 'DLQ'
+                              ? 'bg-rose-500/15 text-rose-400'
+                              : 'bg-amber-500/15 text-amber-400'
+                          }`}
+                        >
+                          {job.status === 'DLQ' ? 'TERMINAL DLQ' : `TRANSIENT (${job.status})`}
+                        </span>
+                        <span className="font-mono text-[11px] text-foreground">
+                          step: {job.current_step} · retries: {job.retry_count}/{job.max_retries}
+                        </span>
+                        {job.error_code && (
+                          <span className="font-mono text-[10px] text-muted-foreground">
+                            [{job.error_code}]
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {job.dlq_reason || job.error_message || 'No diagnostic message recorded'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] font-mono text-muted-foreground">
+                        {new Date(job.dlq_at || job.updated_at).toLocaleString()}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedDocId(job.document_id)}
+                        className="h-6 px-2 text-[11px]"
+                      >
+                        Inspect Doc
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <DocumentList
           documents={documents}

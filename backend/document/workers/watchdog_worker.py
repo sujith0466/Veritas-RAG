@@ -281,3 +281,132 @@ def sweep_stale_pipeline_documents_task(self):
             await disconnect_redis_pool()
 
     return asyncio.run(_run())
+
+
+async def sweep_abandoned_pending_uploads(
+    pending_threshold_minutes: int = 120,
+    batch_size: int = 50,
+    session: AsyncSession | None = None,
+    redis_client=None,
+    storage_provider=None,
+) -> int:
+    """Safely expire abandoned presigned PENDING uploads in bounded batches.
+
+    Only marks a PENDING document as FAILED (PRESIGNED_UPLOAD_EXPIRED) when:
+    - It is older than `pending_threshold_minutes` (default 120m > 60m presigned URL TTL)
+    - StorageProvider.object_exists() explicitly confirms the object was never uploaded
+    Never deletes or expires records if object storage is unreachable.
+    """
+    if session is None:
+        return 0
+
+    redis = redis_client if redis_client is not None else get_redis_client()
+    lock_key = "cron_lock:sweep_abandoned_pending_uploads"
+    lock_acquired = False
+    if redis is not None:
+        try:
+            lock_res = await redis.set(lock_key, "locked", ex=120, nx=True)
+            if not lock_res:
+                return 0
+            lock_acquired = True
+        except Exception as lock_err:
+            logger.warning("Redis lock acquisition failed for pending upload sweep", error=str(lock_err))
+            return 0
+
+    handled_count = 0
+    now = datetime.now(UTC)
+    threshold_dt = now - timedelta(minutes=pending_threshold_minutes)
+
+    try:
+        from sqlalchemy.orm import selectinload
+        from backend.document.models.document import DocumentVersion
+        from backend.document.storage.factory import StorageProviderFactory
+
+        storage = storage_provider if storage_provider is not None else StorageProviderFactory.get_provider()
+
+        stmt = (
+            select(Document)
+            .where(
+                Document.status == DocumentStatus.PENDING,
+                Document.is_deleted.is_(False),
+                Document.created_at <= threshold_dt,
+            )
+            .order_by(Document.created_at.asc())
+            .limit(batch_size)
+        )
+        pending_docs = list((await session.execute(stmt)).scalars().all())
+        if not pending_docs:
+            return 0
+
+        version_ids = [d.latest_version_id for d in pending_docs if d.latest_version_id is not None]
+        versions_by_id: dict[uuid.UUID, DocumentVersion] = {}
+        if version_ids:
+            ver_stmt = (
+                select(DocumentVersion)
+                .options(selectinload(DocumentVersion.storage_object))
+                .where(DocumentVersion.id.in_(version_ids))
+            )
+            for ver in (await session.execute(ver_stmt)).scalars().all():
+                versions_by_id[ver.id] = ver
+
+        for doc in pending_docs:
+            ver = versions_by_id.get(doc.latest_version_id) if doc.latest_version_id else None
+            storage_obj = getattr(ver, "storage_object", None) if ver else None
+            if storage_obj is not None:
+                try:
+                    exists = await storage.object_exists(storage_obj.object_key)
+                except Exception as storage_err:
+                    logger.warning(
+                        "Skipping pending upload reconciliation due to storage error",
+                        document_id=str(doc.id),
+                        error=str(storage_err),
+                    )
+                    continue
+                if exists:
+                    continue
+
+            await PipelineFailureSynchronizer.record_pipeline_failure(
+                session=session,
+                document_id=doc.id,
+                failing_stage="upload",
+                error_code="PRESIGNED_UPLOAD_EXPIRED",
+                error_message=f"Presigned upload remained PENDING past {pending_threshold_minutes}m threshold with no stored object",
+                tenant_id=doc.tenant_id,
+                version_id=doc.latest_version_id,
+            )
+            handled_count += 1
+            logger.info("Expired abandoned PENDING upload", document_id=str(doc.id), tenant_id=doc.tenant_id)
+
+        await session.flush()
+    finally:
+        if lock_acquired and redis is not None:
+            try:
+                await redis.delete(lock_key)
+            except Exception:
+                pass
+
+    return handled_count
+
+
+@shared_task(
+    name="documents.sweep_abandoned_pending_uploads",
+    bind=True,
+    ignore_result=True,
+)
+def sweep_abandoned_pending_uploads_task(self):
+    """Celery periodic task reconciling abandoned PENDING presigned uploads."""
+    import asyncio
+
+    async def _run():
+        from backend.cache.client import disconnect_redis_pool
+        try:
+            session_factory = get_session_factory()
+            async with session_factory() as session:
+                count = await sweep_abandoned_pending_uploads(session=session)
+                if count > 0:
+                    await session.commit()
+                    logger.info("Reconciled abandoned PENDING uploads", count=count)
+        finally:
+            await disconnect_redis_pool()
+
+    return asyncio.run(_run())

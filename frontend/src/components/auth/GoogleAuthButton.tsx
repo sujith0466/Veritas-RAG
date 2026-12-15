@@ -68,13 +68,12 @@ export function GoogleAuthButton({
 
   return (
     <>
-      <div className="relative my-4">
-        <div className="absolute inset-0 flex items-center">
-          <div className="w-full border-t border-border/60" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase tracking-wider font-semibold">
-          <span className="bg-surface px-3 text-muted-foreground">Or continue with</span>
-        </div>
+      <div className="flex items-center gap-3 my-4">
+        <div className="h-px flex-1 bg-border/60" />
+        <span className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted-foreground whitespace-nowrap">
+          Or continue with
+        </span>
+        <div className="h-px flex-1 bg-border/60" />
       </div>
 
       <Button

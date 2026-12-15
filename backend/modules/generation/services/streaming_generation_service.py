@@ -325,6 +325,7 @@ class StreamingGroundedGenerationService:
         final_metadata = {
             "reliability_score": calculated_reliability,
             "stage": "generation",
+            "invalid_citation_count": invalid_markers_count,
             "prompt_tokens": resolved_prompt_tokens,
             "completion_tokens": resolved_comp_tokens,
             "usage": {

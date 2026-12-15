@@ -97,7 +97,7 @@ export interface CommandKpisDTO {
   avg_confidence_score: number | null
   avg_latency_ms: number | null
   p95_latency_ms: number | null
-  self_correction_rate: number
+  self_correction_rate: number | null
   clarification_rate: number
   hallucination_prevention_count: number
   active_tenants: number

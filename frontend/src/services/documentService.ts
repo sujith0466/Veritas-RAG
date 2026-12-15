@@ -187,5 +187,30 @@ export const documentService = {
     link.remove()
     window.URL.revokeObjectURL(downloadUrl)
   },
+
+  async listDlqJobs(
+    workspaceId: string,
+    page = 1,
+    size = 25
+  ): Promise<DlqJobRecord[]> {
+    return get<DlqJobRecord[]>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/jobs/dlq?page=${page}&size=${size}`
+    )
+  },
+}
+
+export interface DlqJobRecord {
+  id: string
+  document_id: string
+  status: string
+  current_step: string
+  retry_count: number
+  max_retries: number
+  error_code?: string | null
+  error_message?: string | null
+  dlq_reason?: string | null
+  dlq_at?: string | null
+  created_at: string
+  updated_at: string
 }
 

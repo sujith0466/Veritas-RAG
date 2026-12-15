@@ -72,7 +72,7 @@ export function LoginPage() {
               className="w-full"
             >
               <div className="space-y-1.5 mb-5">
-                <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                <h2 className="text-[28px] sm:text-[30px] font-bold tracking-tight leading-tight text-foreground">
                   Welcome back
                 </h2>
                 <p className="text-sm text-muted-foreground">

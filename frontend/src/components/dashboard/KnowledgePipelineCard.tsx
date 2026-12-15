@@ -116,21 +116,25 @@ export const KnowledgePipelineCard: React.FC<KnowledgePipelineCardProps> = ({
               <div className="flex items-center gap-1.5">
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
-                    knowledge.failed_jobs > 0 ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'
+                    knowledge.failed_jobs > 0 || knowledge.failed_documents > 0
+                      ? 'bg-rose-500 animate-pulse'
+                      : 'bg-emerald-500'
                   }`}
                 />
                 <span className="text-muted-foreground text-[11px]">Failed:</span>
                 <span
                   className={`font-mono font-bold tabular-nums ${
-                    knowledge.failed_jobs > 0 ? 'text-rose-400' : 'text-foreground'
+                    knowledge.failed_jobs > 0 || knowledge.failed_documents > 0
+                      ? 'text-rose-400'
+                      : 'text-foreground'
                   }`}
                 >
-                  {isLoading ? '...' : knowledge.failed_jobs}
+                  {isLoading ? '...' : knowledge.failed_jobs > 0 ? knowledge.failed_jobs : knowledge.failed_documents}
                 </span>
               </div>
             </div>
 
-            {knowledge.failed_jobs > 0 && (
+            {(knowledge.failed_jobs > 0 || knowledge.failed_documents > 0) && (
               <Button
                 variant="outline"
                 size="sm"

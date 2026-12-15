@@ -674,18 +674,33 @@ class QdrantVectorDBProvider(BaseVectorDBProvider):
             )
 
             start = time.perf_counter()
-            results = await self._retry_qdrant(
-                lambda: self.client.search(
-                    collection_name=collection_name,
-                    query_vector=query_vector,
-                    query_filter=filter_selector,
-                    search_params=search_params,
-                    limit=limit,
-                    offset=offset,
-                    with_payload=True,
-                    with_vectors=False,
+            if callable(getattr(type(self.client), "query_points", None)):
+                response = await self._retry_qdrant(
+                    lambda: self.client.query_points(
+                        collection_name=collection_name,
+                        query=query_vector,
+                        query_filter=filter_selector,
+                        search_params=search_params,
+                        limit=limit,
+                        offset=offset or 0,
+                        with_payload=True,
+                        with_vectors=False,
+                    )
                 )
-            )
+                results = getattr(response, "points", response)
+            else:
+                results = await self._retry_qdrant(
+                    lambda: self.client.search(
+                        collection_name=collection_name,
+                        query_vector=query_vector,
+                        query_filter=filter_selector,
+                        search_params=search_params,
+                        limit=limit,
+                        offset=offset,
+                        with_payload=True,
+                        with_vectors=False,
+                    )
+                )
             latency_ms = (time.perf_counter() - start) * 1000
             QdrantMetrics.record_search(latency_ms)
 

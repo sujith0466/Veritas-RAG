@@ -3,8 +3,11 @@
 Prepared abstractions ready for cloud provider SDK adoption upon configuration toggle (`ADR-006`).
 """
 
+import base64
+import hashlib
 import io
 import json
+import tempfile
 import time
 from typing import Any, BinaryIO
 
@@ -33,20 +36,46 @@ from .base import StorageObjectDTO, StorageProvider
 class S3StorageProvider(StorageProvider):
     """AWS S3 storage provider abstraction using aioboto3."""
 
-    def __init__(self, bucket: str, region: str = "us-east-1", endpoint_url: str | None = None) -> None:
+    _STREAM_SPOOL_MAX_BYTES = 2 * 1024 * 1024  # 2 MiB in-memory before spilling to disk
+    _STREAM_CHUNK_SIZE = 64 * 1024  # 64 KiB read chunks
+    _VALID_ADDRESSING_STYLES = ("auto", "path", "virtual")
+
+    def __init__(
+        self,
+        bucket: str,
+        region: str = "us-east-1",
+        endpoint_url: str | None = None,
+        addressing_style: str | None = None,
+    ) -> None:
         if aioboto3 is None or Config is None:
             raise RuntimeError(
                 "aioboto3 is required when STORAGE_PROVIDER is set to 's3' or 'minio'."
             )
+        normalized_style = addressing_style.strip().lower() if addressing_style else None
+        if normalized_style and normalized_style not in self._VALID_ADDRESSING_STYLES:
+            raise ValueError(
+                f"Invalid S3 addressing_style '{addressing_style}'; expected one of {self._VALID_ADDRESSING_STYLES}."
+            )
         self._bucket = bucket
         self._region = region
         self._endpoint_url = endpoint_url
+        self._addressing_style = normalized_style
         self._session = aioboto3.Session()
-        self._config = Config(
-            retries={"max_attempts": 0},  # We handle retries via our with_retry utility
-            connect_timeout=5,
-            read_timeout=15,
-        )
+        config_kwargs: dict[str, Any] = {
+            "retries": {"max_attempts": 0},  # We handle retries via our with_retry utility
+            "connect_timeout": 5,
+            "read_timeout": 15,
+            "request_checksum_calculation": "when_required",
+            "response_checksum_validation": "when_required",
+        }
+        if normalized_style:
+            config_kwargs["s3"] = {"addressing_style": normalized_style}
+        try:
+            self._config = Config(**config_kwargs)
+        except TypeError:
+            config_kwargs.pop("request_checksum_calculation", None)
+            config_kwargs.pop("response_checksum_validation", None)
+            self._config = Config(**config_kwargs)
 
     @property
     def provider_name(self) -> str:
@@ -137,26 +166,46 @@ class S3StorageProvider(StorageProvider):
     )
     async def get_stream(self, object_key: str) -> BinaryIO:
         start_time = time.perf_counter()
+        spool = tempfile.SpooledTemporaryFile(
+            max_size=self._STREAM_SPOOL_MAX_BYTES, mode="w+b"
+        )
+        total_bytes = 0
         try:
             async with self._session.client(
                 "s3",
                 region_name=self._region,
                 endpoint_url=self._endpoint_url,
-                config=self._config
+                config=self._config,
             ) as client:
                 response = await client.get_object(Bucket=self._bucket, Key=object_key)
-                body = await response["Body"].read()
+                body_stream = response["Body"]
+                try:
+                    while True:
+                        chunk = await body_stream.read(self._STREAM_CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        spool.write(chunk)
+                        total_bytes += len(chunk)
+                finally:
+                    close_fn = getattr(body_stream, "close", None)
+                    if callable(close_fn):
+                        close_fn()
 
-                latency_ms = (time.perf_counter() - start_time) * 1000
-                StorageMetrics.record_download(len(body), latency_ms)
-
-                return io.BytesIO(body)
+            spool.seek(0)
+            latency_ms = (time.perf_counter() - start_time) * 1000
+            StorageMetrics.record_download(total_bytes, latency_ms)
+            return spool
         except Exception as e:
+            spool.close()
             self._handle_boto_error(e, object_key)
+            raise
 
     async def get_bytes(self, object_key: str) -> bytes:
         stream = await self.get_stream(object_key)
-        return stream.read()
+        try:
+            return stream.read()
+        finally:
+            stream.close()
 
     async def get_json(self, object_key: str) -> dict[str, Any]:
         content = await self.get_bytes(object_key)
@@ -188,6 +237,20 @@ class S3StorageProvider(StorageProvider):
         except Exception as e:
             self._handle_boto_error(e, object_key)
 
+    @staticmethod
+    def _ensure_delete_objects_md5(request: Any, **_kwargs: Any) -> None:
+        """Ensure Content-MD5 is present on DeleteObjects for S3-compatible stores (e.g., MinIO) with botocore>=1.36."""
+        headers = getattr(request, "headers", None)
+        body = getattr(request, "body", None)
+        if headers is not None and body is not None and "Content-MD5" not in headers:
+            if isinstance(body, str):
+                body_bytes = body.encode("utf-8")
+            else:
+                body_bytes = bytes(body)
+            headers["Content-MD5"] = base64.b64encode(
+                hashlib.md5(body_bytes).digest()
+            ).decode("ascii")
+
     @with_retry(
         max_retries=3,
         exceptions=(botocore.exceptions.BotoCoreError, botocore.exceptions.ClientError),
@@ -202,6 +265,9 @@ class S3StorageProvider(StorageProvider):
                 endpoint_url=self._endpoint_url,
                 config=self._config
             ) as client:
+                client.meta.events.register(
+                    "before-sign.s3.DeleteObjects", self._ensure_delete_objects_md5
+                )
                 paginator = client.get_paginator("list_objects_v2")
                 async for page in paginator.paginate(Bucket=self._bucket, Prefix=prefix):
                     if "Contents" in page:

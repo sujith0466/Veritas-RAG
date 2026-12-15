@@ -83,7 +83,7 @@ export function RegisterPage() {
                     <ShieldCheck className="h-3.5 w-3.5" />
                     <span>Administrator Registration</span>
                   </div>
-                  <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                  <h2 className="text-[28px] sm:text-[30px] font-bold tracking-tight leading-tight text-foreground">
                     Create admin account
                   </h2>
                   <p className="text-sm text-muted-foreground">
@@ -93,7 +93,7 @@ export function RegisterPage() {
               ) : (
                 <div className="space-y-3 mb-5">
                   <div className="space-y-1.5">
-                    <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+                    <h2 className="text-[28px] sm:text-[30px] font-bold tracking-tight leading-tight text-foreground">
                       Create your account
                     </h2>
                     <p className="text-sm text-muted-foreground">

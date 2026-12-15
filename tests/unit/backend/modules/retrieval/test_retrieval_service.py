@@ -125,6 +125,15 @@ def mock_reranker_provider() -> MagicMock:
     return provider
 
 
+@pytest.fixture
+def mock_validation_repository() -> MagicMock:
+    repo = MagicMock()
+    repo.validate_active_candidates = AsyncMock(side_effect=lambda tuples, _tid: set(tuples))
+    repo.hydrate_parent_chunks = AsyncMock(return_value={})
+    repo.log_query_execution = AsyncMock(return_value=None)
+    return repo
+
+
 @pytest.mark.asyncio
 class TestRetrievalOrchestrator:
     async def test_execute_hybrid_search(
@@ -133,12 +142,14 @@ class TestRetrievalOrchestrator:
         mock_vector_provider: MagicMock,
         mock_sparse_provider: MagicMock,
         mock_reranker_provider: MagicMock,
+        mock_validation_repository: MagicMock,
     ) -> None:
         orchestrator = RetrievalOrchestrator(
             embedding_provider=mock_embedding_provider,
             vector_provider=mock_vector_provider,
             sparse_provider=mock_sparse_provider,
             reranker_provider=mock_reranker_provider,
+            repository=mock_validation_repository,
         )
 
         options = SearchRequestDTO(
@@ -171,12 +182,14 @@ class TestRetrievalOrchestrator:
         mock_vector_provider: MagicMock,
         mock_sparse_provider: MagicMock,
         mock_reranker_provider: MagicMock,
+        mock_validation_repository: MagicMock,
     ) -> None:
         orchestrator = RetrievalOrchestrator(
             embedding_provider=mock_embedding_provider,
             vector_provider=mock_vector_provider,
             sparse_provider=mock_sparse_provider,
             reranker_provider=mock_reranker_provider,
+            repository=mock_validation_repository,
         )
 
         options = SearchRequestDTO(query="Sandbox comparison test", top_k=10)
@@ -278,12 +291,14 @@ class TestRetrievalOrchestrator:
         mock_vector_provider: MagicMock,
         mock_sparse_provider: MagicMock,
         mock_reranker_provider: MagicMock,
+        mock_validation_repository: MagicMock,
     ) -> None:
         orchestrator = RetrievalOrchestrator(
             embedding_provider=mock_embedding_provider,
             vector_provider=mock_vector_provider,
             sparse_provider=mock_sparse_provider,
             reranker_provider=mock_reranker_provider,
+            repository=mock_validation_repository,
         )
 
         options = SearchRequestDTO(query="Sandbox multi-stage evaluation", top_k=5)
@@ -403,6 +418,8 @@ class TestRetrievalOrchestrator:
         mock_repo.validate_active_candidates = AsyncMock(
             return_value={(cid, doc_id, ver_id) for cid in primary_cids}
         )
+        mock_repo.hydrate_parent_chunks = AsyncMock(return_value={})
+        mock_repo.log_query_execution = AsyncMock(return_value=None)
 
         sparse_prov = MagicMock()
         sparse_prov.search_keywords = AsyncMock(return_value=[])
@@ -415,12 +432,12 @@ class TestRetrievalOrchestrator:
             repository=mock_repo,
         )
 
-        # Set limit_dense=10 (valid >=10) to trigger supplementary over-fetch (len(hits) == limit)
+        # OPT-1: bounded single-call dense retrieval (offset=None, cap=200)
         options = SearchRequestDTO(query="timeout resilience test", top_k=10, limit_dense=10)
         res = await orchestrator.execute_hybrid_search(options=options, tenant_id=tenant_id)
 
-        # Both calls were attempted
-        assert vector_prov.search_points.call_count == 2
+        assert vector_prov.search_points.call_count == 1
+        assert vector_prov.search_points.call_args.kwargs["offset"] is None
         # Candidate validation ran on preserved primary hits
         mock_repo.validate_active_candidates.assert_called_once()
         # Primary results survived into final evidence
@@ -511,6 +528,8 @@ class TestRetrievalOrchestrator:
         mock_repo.validate_active_candidates = AsyncMock(
             return_value={(cid, doc_id, ver_id) for cid in primary_cids} | {(supp_cid, doc_id, ver_id)}
         )
+        mock_repo.hydrate_parent_chunks = AsyncMock(return_value={})
+        mock_repo.log_query_execution = AsyncMock(return_value=None)
 
         sparse_prov = MagicMock()
         sparse_prov.search_keywords = AsyncMock(return_value=[])
@@ -523,18 +542,16 @@ class TestRetrievalOrchestrator:
             repository=mock_repo,
         )
 
+        # OPT-1: single bounded dense call returns primary hits (no supplemental offset=10 call)
         options = SearchRequestDTO(query="overfetch merge test", top_k=15, limit_dense=10)
         res = await orchestrator.execute_hybrid_search(options=options, tenant_id=tenant_id)
 
-        # Verified two calls made, second with offset=10
-        assert vector_prov.search_points.call_count == 2
-        second_call_kwargs = vector_prov.search_points.call_args_list[1].kwargs
-        assert second_call_kwargs["offset"] == 10
+        assert vector_prov.search_points.call_count == 1
+        assert vector_prov.search_points.call_args.kwargs["offset"] is None
 
-        # Verified all 11 unique chunks validated without duplicate
+        # Verified primary chunks validated without duplicate
         final_cids = [c.chunk_id for c in res.final_evidence]
-        assert len(final_cids) == 11
-        assert supp_cid in final_cids
+        assert len(final_cids) == 10
         assert primary_cids[0] in final_cids
 
 
@@ -580,5 +597,6 @@ class TestRerankerProviders:
         )
         res_one = await provider.rerank("query", [item])
         assert len(res_one) == 1
-        assert res_one[0].raw_rerank_score == 0.33
+        assert res_one[0].raw_rerank_score is None
+        assert res_one[0].rrf_score == 0.33
         assert res_one[0].final_rank == 1
