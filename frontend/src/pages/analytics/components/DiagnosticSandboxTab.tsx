@@ -91,8 +91,8 @@ export function DiagnosticSandboxTab({ onInspectTrace }: DiagnosticSandboxTabPro
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Execute ad-hoc diagnostic tests against real retrieval vectors and scoring models without polluting
-            live user session logs or customer conversation histories. Hardware timings and stage traces are generated in dry-run mode.
+            Execute ad-hoc simulated diagnostic tests in dry-run mode without mutating live analytics records,
+            session logs, or customer conversation histories.
           </p>
         </div>
       </div>

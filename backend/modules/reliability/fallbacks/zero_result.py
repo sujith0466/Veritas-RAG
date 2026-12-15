@@ -58,12 +58,41 @@ class ZeroResultRecoverer:
                 detail={"reason": "No valid keywords left after stopword filtering"},
             )
 
+        # Bounded query expansion via QueryExpansionStrategy (synonyms/acronyms)
+        # before falling back to stopword-stripped keyword broadening.
+        recovery_strategy = "stopword_broadening"
         broadened_query = " ".join(tokens)
+        try:
+            from backend.modules.query_rewrite.schemas.rewrite_dto import (
+                RewriteRequestDTOv2,
+                RewriteStrategy,
+            )
+            from backend.modules.query_rewrite.strategies.expansion import (
+                QueryExpansionStrategy,
+            )
+
+            expander = QueryExpansionStrategy()
+            exp_res = expander.rewrite(
+                RewriteRequestDTOv2(
+                    original_query=broadened_query,
+                    tenant_id=tenant_id,
+                    strategy_hint=RewriteStrategy.EXPANSION,
+                )
+            )
+            if getattr(exp_res, "rewritten_query", None) and exp_res.rewritten_query.strip():
+                expanded_tokens = tokenize(exp_res.rewritten_query)
+                if expanded_tokens and set(expanded_tokens) != set(tokens):
+                    broadened_query = " ".join(expanded_tokens)
+                    recovery_strategy = "query_expansion"
+        except Exception as exp_exc:
+            logger.debug("QueryExpansionStrategy skipped in zero-result recovery", error=str(exp_exc))
+
         logger.info(
-            "Executing zero-result keyword broadening",
+            "Executing zero-result recovery",
             tenant_id=tenant_id,
             original_query=query,
             broadened_query=broadened_query,
+            recovery_strategy=recovery_strategy,
         )
 
         try:

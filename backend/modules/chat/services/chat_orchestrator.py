@@ -972,11 +972,24 @@ class ChatOrchestrator:
             SSE_STREAM_DURATION_SECONDS.observe(duration_seconds)
 
             # 3. Save Assistant Message (F8.6 Partial Persistence)
+            safety_intervention = (
+                final_wrapper_metadata.get("safety_intervention")
+                if isinstance(final_wrapper_metadata, dict)
+                else None
+            )
+            retry_attempts = (
+                max(0, int(final_wrapper_metadata.get("retry_attempts", 0) or 0))
+                if isinstance(final_wrapper_metadata, dict)
+                else 0
+            )
             if full_assistant_text or is_interrupted or terminal_error:
-                metadata = {
+                metadata: dict[str, Any] = {
                     "is_fully_grounded": is_grounded,
                     "reliability_score": reliability_score,
+                    "retry_attempts": retry_attempts,
                 }
+                if safety_intervention:
+                    metadata["safety_intervention"] = safety_intervention
 
                 if is_interrupted:
                     metadata.update({
@@ -990,6 +1003,13 @@ class ChatOrchestrator:
                         "status": "PARTIAL" if is_interrupted else "ERROR",
                         "error": terminal_error
                     })
+
+                if safety_intervention in ("ABORTED_HALLUCINATION", "ABORTED_LOW_CONFIDENCE"):
+                    metadata.update({
+                        "status": "ABORTED",
+                        "is_safe_to_serve": False,
+                    })
+                    final_citations = []
 
                 # TSK-3C-04: Persist partial message on mid-stream interruption
                 should_persist = bool(full_assistant_text.strip())
@@ -1036,11 +1056,26 @@ class ChatOrchestrator:
                 and (bool(full_assistant_text.strip()) or (llm_invoked and not is_interrupted and not terminal_error))
             )
             if should_record_quota:
-                outcome = (
-                    "INTERRUPTED"
-                    if is_interrupted
-                    else ("ERROR" if terminal_error else ("SUCCESS" if is_grounded else "UNGROUNDED"))
+                safety_intervention = (
+                    final_wrapper_metadata.get("safety_intervention")
+                    if isinstance(final_wrapper_metadata, dict)
+                    else None
                 )
+                retry_attempts = (
+                    max(0, int(final_wrapper_metadata.get("retry_attempts", 0) or 0))
+                    if isinstance(final_wrapper_metadata, dict)
+                    else 0
+                )
+                if is_interrupted:
+                    outcome = "INTERRUPTED"
+                elif terminal_error:
+                    outcome = "ERROR"
+                elif safety_intervention in ("ABORTED_HALLUCINATION", "ABORTED_LOW_CONFIDENCE"):
+                    outcome = safety_intervention
+                elif is_grounded:
+                    outcome = "SUCCESS"
+                else:
+                    outcome = "UNGROUNDED"
                 try:
                     from backend.modules.analytics.models.query_analytics import (
                         QueryAnalyticsRecord,
@@ -1062,8 +1097,8 @@ class ChatOrchestrator:
                                     confidence_score=reliability_score,
                                     hallucination_score=round(1.0 - reliability_score, 4),
                                     reliability_score=reliability_score,
-                                    retry_attempts=0,
-                                    is_safe_to_serve=is_grounded,
+                                    retry_attempts=retry_attempts,
+                                    is_safe_to_serve=is_grounded and safety_intervention is None,
                                 )
                             )
                             await sess.commit()

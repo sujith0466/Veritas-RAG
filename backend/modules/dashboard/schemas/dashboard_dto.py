@@ -218,7 +218,14 @@ class CommandKpisDTO(BaseModel):
     avg_confidence_score: float | None = None
     avg_latency_ms: float | None = None
     p95_latency_ms: float | None = None
-    self_correction_rate: float = 0.0
+    self_correction_rate: float | None = None
+    retrieval_recovery_rate: float | None = None
+    answer_self_correction_rate: float | None = None
+    correction_attempt_rate: float | None = None
+    correction_success_rate: float | None = None
+    safety_intervention_rate: float | None = None
+    retry_exhaustion_rate: float | None = None
+    provider_retry_rate: float | None = None
     clarification_rate: float = 0.0
     hallucination_prevention_count: int = 0
     active_tenants: int = 1

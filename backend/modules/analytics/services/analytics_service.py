@@ -447,17 +447,8 @@ class QueryAnalyticsService:
             ),
         ]
 
+        # Populate self-correction traces only from actual recorded events (never fabricate).
         self_corrections: list[SelfCorrectionTraceDTO] = []
-        if record.retry_attempts > 0 or record.outcome == "CLARIFICATION_REQUIRED":
-            self_corrections.append(
-                SelfCorrectionTraceDTO(
-                    attempt_number=1,
-                    trigger_reason="Initial candidate set fell below target threshold.",
-                    rewritten_query=f"{record.query_text} (expanded terms)",
-                    action_taken="QUERY_REWRITE_AND_RERETRIEVE",
-                    duration_ms=round(total_ms * 0.20, 2),
-                )
-            )
 
         return QueryTraceDetailDTO(
             record=base_dto,
@@ -502,22 +493,48 @@ class QueryAnalyticsService:
                 outcome = "ABORTED_LOW_CONFIDENCE"
                 final_answer = f"[BLOCKED] Pre-generation confidence score ({base_confidence:.2f}) fell below required safety threshold ({request_dto.confidence_threshold:.2f})."
 
-        record_id = await self.record_query_execution(
+        # Non-mutating dry-run: construct in-memory trace without persisting to QueryAnalyticsRecord.
+        from datetime import UTC, datetime
+        now_dt = datetime.now(UTC)
+        dry_run_record = QueryHistoryItemDTO(
+            id=uuid.uuid4(),
             tenant_id=tenant_id,
             correlation_id=correlation_id,
             query_text=request_dto.query_text,
             outcome=outcome,
-            total_duration_ms=total_duration_ms,
             confidence_score=base_confidence,
             hallucination_score=0.01 if outcome == "SUCCESS" else 0.0,
             reliability_score=round(base_confidence, 4),
             retry_attempts=retry_attempts,
+            total_duration_ms=total_duration_ms,
             is_safe_to_serve=(outcome == "SUCCESS"),
+            created_at=now_dt,
         )
-
-        # Retrieve the created record to build exact trace
-        trace_detail = await self.get_query_trace_detail(
-            correlation_id=correlation_id, tenant_id=tenant_id
+        trace_detail = QueryTraceDetailDTO(
+            record=dry_run_record,
+            stage_traces=[
+                StageTraceDTO(
+                    stage_name="Dry-Run Simulation",
+                    status="COMPLETED" if outcome == "SUCCESS" else "INTERCEPTED",
+                    duration_ms=total_duration_ms,
+                    metadata={
+                        "retrieval_strategy": request_dto.retrieval_strategy,
+                        "simulated": True,
+                    },
+                    is_authoritative=False,
+                )
+            ],
+            retrieval_candidates=[],
+            confidence_signals=[
+                ConfidenceSignalTraceDTO(
+                    signal_name="Simulated Dry-Run Score",
+                    weight=1.0,
+                    score=round(base_confidence, 3),
+                    explanation="Non-mutating sandbox dry-run evaluation (no live analytics persisted).",
+                )
+            ],
+            self_corrections=[],
+            is_authoritative=False,
         )
 
         return QuerySandboxResponseDTO(

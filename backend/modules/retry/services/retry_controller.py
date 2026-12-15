@@ -22,25 +22,30 @@ class RetryController:
         # In-process confidence history per query_id (cleared on terminal states)
         self._score_history: dict[str, list[float]] = {}
 
+    def _history_key(self, tenant_id: str | None, query_id: str) -> str:
+        return f"{tenant_id or 'default'}:{query_id}"
+
     async def handle_retry(self, context: RetryRequestContextDTO) -> RetryDecisionDTO:
-        """Evaluate whether to retry, applying monotonicity enforcement and backoff."""
+        """Evaluate whether to retry, applying tenant-scoped monotonicity enforcement and backoff."""
+        hist_key = self._history_key(context.tenant_id, context.query_id)
 
         # Monotonicity check — if we have a prior score, current must be >= previous
         if context.last_confidence_score is not None:
-            history = self._score_history.get(context.query_id, [])
+            history = self._score_history.get(hist_key, [])
             if history:
                 prev_score = history[-1]
                 if not self.decision_engine.is_monotonic_improvement(
                     context.last_confidence_score, prev_score
                 ):
+                    self._score_history.pop(hist_key, None)
                     return RetryDecisionDTO(
                         action=RetryAction.ABORT,
                         reason_code="MONOTONIC_REGRESSION",
                         is_monotonic_regression=True,
                     )
-            # Record current score in history
+            # Record current score in tenant-scoped history
             history.append(context.last_confidence_score)
-            self._score_history[context.query_id] = history
+            self._score_history[hist_key] = history
 
         # Delegate to decision engine
         decision = await self.decision_engine.decide(context)
@@ -54,10 +59,10 @@ class RetryController:
 
         # Clear history on terminal outcomes
         if decision.action == RetryAction.ABORT:
-            self._score_history.pop(context.query_id, None)
+            self._score_history.pop(hist_key, None)
 
         return decision
 
-    def clear_history(self, query_id: str) -> None:
+    def clear_history(self, query_id: str, tenant_id: str | None = None) -> None:
         """Explicitly clear score history for a completed or aborted query."""
-        self._score_history.pop(query_id, None)
+        self._score_history.pop(self._history_key(tenant_id, query_id), None)

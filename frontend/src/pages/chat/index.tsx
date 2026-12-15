@@ -810,13 +810,42 @@ export function AIChatPage() {
               }
 
               if (data.is_final) {
+                const safetyIntervention = data.wrapper_metadata?.safety_intervention as string | undefined
+                const retryAttempts = Number(data.wrapper_metadata?.retry_attempts ?? 0)
+                const isAborted =
+                  safetyIntervention === 'ABORTED_HALLUCINATION' ||
+                  safetyIntervention === 'ABORTED_LOW_CONFIDENCE'
+
+                if (isAborted) {
+                  accumulatedTextRef.current =
+                    data.text_delta ||
+                    'I cannot provide a verified answer from the available workspace documents because the generated response could not be grounded in the retrieved evidence.'
+                  accumulatedCitationsRef.current = []
+                }
+
                 // F9.4 True Reliability Score Extraction
-                if (data.wrapper_metadata?.reliability_score !== undefined) {
+                if (data.wrapper_metadata?.reliability_score !== undefined && data.wrapper_metadata?.reliability_score !== null) {
                   finalReliability = data.wrapper_metadata.reliability_score
                 } else if (data.is_fully_grounded !== undefined) {
                   finalReliability = data.is_fully_grounded ? 1.0 : 0.5
                 }
                 flushImmediately(finalReliability)
+                if (isAborted || retryAttempts > 0) {
+                  setMessages(prev => {
+                    const newMsgs = [...prev]
+                    if (newMsgs.length === 0) return prev
+                    const lastMsg = newMsgs[newMsgs.length - 1]
+                    newMsgs[newMsgs.length - 1] = {
+                      ...lastMsg,
+                      metadata_json: {
+                        ...((lastMsg.metadata_json as any) || {}),
+                        ...(isAborted ? { status: 'ABORTED', safety_intervention: safetyIntervention } : {}),
+                        ...(retryAttempts > 0 ? { retry_attempts: retryAttempts } : {}),
+                      },
+                    }
+                    return newMsgs
+                  })
+                }
                 receivedTerminalEvent = true
                 isStreamDone = true
               } else if (data.text_delta !== undefined || data.citations_delta) {
@@ -1721,11 +1750,17 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
   // F9.5 Interactive Citation Links Pre-processing
   let processedMessage = message.message || ''
 
-  // Reconstruct error state if present in metadata
+  // Reconstruct error / interrupted / safety-aborted states if present in metadata
   const meta = message.metadata_json as any
   if (meta?.status === 'ERROR' && meta?.error?.message) {
     processedMessage += `\n\n**Error:** ${meta.error.message}`
   }
+  const isAbortedIntervention =
+    meta?.status === 'ABORTED' ||
+    meta?.safety_intervention === 'ABORTED_HALLUCINATION' ||
+    meta?.safety_intervention === 'ABORTED_LOW_CONFIDENCE'
+  const isInterruptedStream = meta?.status === 'INTERRUPTED' || meta?.is_interrupted === true
+  const retryAttemptsCount = Number(meta?.retry_attempts ?? 0)
 
   if (message.citations && message.citations.length > 0) {
     const validCitationIndices = new Set((message.citations as any[]).map(c => c.citation_index))
@@ -1890,10 +1925,41 @@ export const ChatMessageBubble = memo(function ChatMessageBubble({
           )}
 
           {/* Metadata & Actions (Assistant only) */}
-          {!isUser && !isStreaming && (message.reliability_score !== undefined || message.citations?.length || processedMessage) && (
+          {!isUser && !isStreaming && (isAbortedIntervention || isInterruptedStream || retryAttemptsCount > 0) && (
+            <div className="flex flex-wrap items-center gap-2 px-1 pt-1">
+              {isAbortedIntervention && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20"
+                >
+                  {meta?.safety_intervention === 'ABORTED_LOW_CONFIDENCE'
+                    ? 'Safety Abstention: Low Evidence Confidence'
+                    : 'Safety Abstention: Grounding Check Failed'}
+                </Badge>
+              )}
+              {isInterruptedStream && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                >
+                  Stream Interrupted (Partial Response)
+                </Badge>
+              )}
+              {retryAttemptsCount > 0 && !isAbortedIntervention && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20"
+                >
+                  Recovered ({retryAttemptsCount} {retryAttemptsCount === 1 ? 'retry' : 'retries'})
+                </Badge>
+              )}
+            </div>
+          )}
+
+          {!isUser && !isStreaming && (((!isAbortedIntervention && message.reliability_score !== undefined && message.reliability_score !== null)) || message.citations?.length || processedMessage) && (
             <div className="flex flex-wrap items-center justify-start gap-2.5 px-1 pt-0.5 w-full">
               {/* F9.4 Badge & Tooltip Rendering */}
-              {message.reliability_score !== undefined && (
+              {!isAbortedIntervention && message.reliability_score !== undefined && message.reliability_score !== null && (
                 <TooltipProvider delayDuration={200}>
                   <Tooltip>
                     <TooltipTrigger asChild>

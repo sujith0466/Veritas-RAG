@@ -299,8 +299,10 @@ class LLMProviderManager(LLMProvider):
                         status_code=status_code,
                     )
 
+                    exc_detail = getattr(exc, "detail", None)
                     already_exhausted = (
-                        getattr(exc, "detail", {}).get("error_code") == "UPSTREAM_LLM_ERROR"
+                        isinstance(exc_detail, dict)
+                        and exc_detail.get("error_code") == "UPSTREAM_LLM_ERROR"
                         and status_code == 429
                     )
                     if attempt < max_retries and self._is_retryable(exc) and not already_exhausted:
@@ -541,8 +543,20 @@ class LLMProviderManager(LLMProvider):
                         status_code=status_code,
                     )
 
-                    if attempt < max_retries and self._is_retryable(exc):
+                    exc_detail = getattr(exc, "detail", None)
+                    already_exhausted = (
+                        isinstance(exc_detail, dict)
+                        and exc_detail.get("error_code") == "UPSTREAM_LLM_ERROR"
+                        and status_code == 429
+                    )
+                    if attempt < max_retries and self._is_retryable(exc) and not already_exhausted:
                         delay = initial_delay * (2**attempt) + random.uniform(0.0, 0.25)
+                        retry_after = getattr(exc, "retry_after", None)
+                        if retry_after:
+                            try:
+                                delay = max(delay, min(float(retry_after), 15.0))
+                            except (TypeError, ValueError):
+                                pass
                         logger.info(
                             "Retrying transient LLM stream error",
                             provider=provider_name,

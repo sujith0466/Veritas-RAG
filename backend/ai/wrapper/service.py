@@ -267,9 +267,48 @@ class AIWrapperService:
                 top_k=5,
             )
 
+            retry_attempts = 0
+            safety_intervention: str | None = None
+            has_evidence_before_gate = False
+
+            def _to_ranked_evidence(raw_candidates: list[Any]) -> list[RankedEvidenceDTO]:
+                mapped: list[RankedEvidenceDTO] = []
+                for c in raw_candidates:
+                    if isinstance(c, RankedEvidenceDTO):
+                        mapped.append(c)
+                        continue
+                    try:
+                        cid = uuid.UUID(str(c.chunk_id))
+                    except (ValueError, TypeError, AttributeError):
+                        cid = uuid.uuid4()
+                    try:
+                        did = uuid.UUID(str(c.document_id))
+                    except (ValueError, TypeError, AttributeError):
+                        did = uuid.uuid4()
+                    try:
+                        dvid = uuid.UUID(str(c.document_version_id))
+                    except (ValueError, TypeError, AttributeError):
+                        dvid = uuid.uuid4()
+                    mapped.append(
+                        RankedEvidenceDTO(
+                            chunk_id=cid,
+                            document_id=did,
+                            document_version_id=dvid,
+                            tenant_id=str(getattr(c, "tenant_id", request.tenant_id)),
+                            content=getattr(c, "content", ""),
+                            rrf_score=float(getattr(c, "score", 0.0) or 0.0),
+                            normalized_relevance_score=getattr(c, "normalized_relevance_score", None),
+                            final_rank=int(getattr(c, "rank", 1) or 1),
+                            metadata=getattr(c, "metadata", {}) or {},
+                        )
+                    )
+                return mapped
+
+            reliable_degraded = False
             if self.reliability_gateway is not None:
                 from backend.modules.reliability.schemas.reliability_dto import SearchOptionsDTO
                 search_opts = SearchOptionsDTO(
+                    query=retrieval_query[:2000],
                     top_k=5,
                     sla_budget_ms=5000.0,
                     enable_fallback=True,
@@ -281,36 +320,10 @@ class AIWrapperService:
                     options=search_opts,
                     correlation_id=correlation_id,
                 )
-                evidence_chunks = []
-                for c in (reliable_result.candidates or []):
-                    if isinstance(c, RankedEvidenceDTO):
-                        evidence_chunks.append(c)
-                    else:
-                        try:
-                            cid = uuid.UUID(str(c.chunk_id))
-                        except (ValueError, TypeError, AttributeError):
-                            cid = uuid.uuid4()
-                        try:
-                            did = uuid.UUID(str(c.document_id))
-                        except (ValueError, TypeError, AttributeError):
-                            did = uuid.uuid4()
-                        try:
-                            dvid = uuid.UUID(str(c.document_version_id))
-                        except (ValueError, TypeError, AttributeError):
-                            dvid = uuid.uuid4()
-                        evidence_chunks.append(
-                            RankedEvidenceDTO(
-                                chunk_id=cid,
-                                document_id=did,
-                                document_version_id=dvid,
-                                tenant_id=str(getattr(c, "tenant_id", request.tenant_id)),
-                                content=getattr(c, "content", ""),
-                                rrf_score=float(getattr(c, "score", 0.0) or 0.0),
-                                normalized_relevance_score=getattr(c, "normalized_relevance_score", None),
-                                final_rank=int(getattr(c, "rank", 1) or 1),
-                                metadata=getattr(c, "metadata", {}) or {},
-                            )
-                        )
+                reliable_degraded = bool(getattr(reliable_result, "is_degraded_fallback", False))
+                if getattr(reliable_result, "is_zero_result_broadened", False):
+                    retry_attempts += 1
+                evidence_chunks = _to_ranked_evidence(reliable_result.candidates or [])
             else:
                 # Ensure consistency by passing tenant_id to the RetrievalOrchestrator
                 retrieval_result = await self.retrieval_orchestrator.execute_hybrid_search(
@@ -374,13 +387,77 @@ class AIWrapperService:
                         tenant_id=str(request.tenant_id),
                         correlation_id=correlation_id,
                         retrieval_result=ReliableRetrievalResultDTO(
+                            query_text=retrieval_query[:2000],
+                            tenant_id=str(request.tenant_id),
+                            correlation_id=correlation_id,
                             candidates=conf_candidates,
-                            degraded=False,
+                            is_degraded_fallback=reliable_degraded,
                         ),
                     )
                 )
-                if conf_result.recommended_action == ConfidenceAction.ABORT:
+                if conf_result.action == ConfidenceAction.RETRY:
+                    retry_attempts += 1
+                    try:
+                        retry_query = retrieval_query
+                        rewrite_orch = getattr(self, "query_rewrite_orchestrator", None)
+                        if rewrite_orch is not None:
+                            try:
+                                from backend.modules.query_rewrite.schemas.rewrite_dto import (
+                                    RewriteRequestDTOv2,
+                                    RewriteStrategy,
+                                )
+                                history_strs = [
+                                    str(m.get("content", ""))
+                                    for m in (request.conversation_history or [])
+                                    if isinstance(m, dict) and m.get("content")
+                                ]
+                                rw_res = await rewrite_orch.rewrite(
+                                    RewriteRequestDTOv2(
+                                        original_query=retrieval_query,
+                                        tenant_id=str(request.tenant_id),
+                                        strategy_hint=RewriteStrategy.EXPANSION,
+                                        conversation_history=history_strs,
+                                    )
+                                )
+                                if getattr(rw_res, "rewritten_query", None):
+                                    retry_query = rw_res.rewritten_query
+                            except Exception as rw_exc:
+                                logger.warning("Confidence retry rewrite failed", error=str(rw_exc))
+
+                        if self.reliability_gateway is not None:
+                            from backend.modules.reliability.schemas.reliability_dto import SearchOptionsDTO
+                            retry_opts = SearchOptionsDTO(
+                                query=retry_query[:2000],
+                                top_k=8,
+                                sla_budget_ms=5000.0,
+                                enable_fallback=True,
+                                enable_zero_result_recovery=True,
+                            )
+                            retry_rel = await self.reliability_gateway.execute_reliable_search(
+                                query=retry_query[:2000],
+                                tenant_id=str(request.tenant_id),
+                                options=retry_opts,
+                                correlation_id=correlation_id,
+                            )
+                            if retry_rel and retry_rel.candidates:
+                                evidence_chunks = _to_ranked_evidence(retry_rel.candidates)
+                        elif self.retrieval_orchestrator is not None:
+                            retry_req = SearchRequestDTO(
+                                query=retry_query[:2000],
+                                top_k=8,
+                            )
+                            retry_res = await self.retrieval_orchestrator.execute_hybrid_search(
+                                options=retry_req,
+                                tenant_id=str(request.tenant_id),
+                                correlation_id=correlation_id,
+                            )
+                            if retry_res and retry_res.final_evidence:
+                                evidence_chunks = retry_res.final_evidence
+                    except Exception as retry_exc:
+                        logger.warning("Pre-gen confidence retry retrieval failed", error=str(retry_exc))
+                elif conf_result.action == ConfidenceAction.ABORT:
                     evidence_chunks = []
+                    safety_intervention = "ABORTED_LOW_CONFIDENCE"
 
             # Step 9 & 10: Generation
             await self.event_dispatcher.dispatch(
@@ -409,20 +486,216 @@ class AIWrapperService:
                 guardrail_config=guardrail_cfg,
             )
 
-            # Map legacy chunks to new wrapper chunks
-            async for chunk in self.streaming_generation.generate_stream(gen_request):
-                chunk_dict = chunk.model_dump()
-                chunk_dict.pop("wrapper_metadata", None)
-                chunk_dict.pop("namespace_used", None)
-                wrapper_meta = {"stage": "generation"}
-                if chunk.wrapper_metadata:
-                    wrapper_meta.update(chunk.wrapper_metadata)
-                wrapper_chunk = AIWrapperStreamChunk(
-                    **chunk_dict,
-                    namespace_used=binding.collection_name,
-                    wrapper_metadata=wrapper_meta
+            # Step 9 & 10: Buffered Draft Generation + Post-Generation Validation & Bounded Correction
+            has_evidence_before_gate = bool(evidence_chunks)
+
+            async def _run_generation_pass(
+                pass_req: GenerationRequestDTOv2,
+                base_retries: int,
+            ) -> tuple[list[AIWrapperStreamChunk], str | None, dict[str, Any]]:
+                pass_chunks: list[AIWrapperStreamChunk] = []
+                pass_intervention: str | None = safety_intervention
+                pass_final_meta: dict[str, Any] = {
+                    "stage": "generation",
+                    "retry_attempts": base_retries,
+                }
+                async for chunk in self.streaming_generation.generate_stream(pass_req):
+                    chunk_dict = chunk.model_dump()
+                    chunk_dict.pop("wrapper_metadata", None)
+                    chunk_dict.pop("namespace_used", None)
+                    wrapper_meta: dict[str, Any] = {
+                        "stage": "generation",
+                        "retry_attempts": base_retries,
+                    }
+                    if chunk.wrapper_metadata:
+                        wrapper_meta.update(chunk.wrapper_metadata)
+                    effective_intervention = safety_intervention
+                    if (
+                        effective_intervention is None
+                        and getattr(chunk, "is_final", False)
+                        and has_evidence_before_gate
+                        and not getattr(chunk, "is_fully_grounded", True)
+                    ):
+                        effective_intervention = "ABORTED_HALLUCINATION"
+                    if effective_intervention:
+                        wrapper_meta["safety_intervention"] = effective_intervention
+                        pass_intervention = effective_intervention
+                    if getattr(chunk, "is_final", False):
+                        pass_final_meta = dict(wrapper_meta)
+                    pass_chunks.append(
+                        AIWrapperStreamChunk(
+                            **chunk_dict,
+                            namespace_used=binding.collection_name,
+                            wrapper_metadata=wrapper_meta,
+                        )
+                    )
+                return pass_chunks, pass_intervention, pass_final_meta
+
+            buffered_chunks, terminal_intervention, final_meta = await _run_generation_pass(
+                gen_request, retry_attempts
+            )
+
+            # Bounded Post-Generation Correction Lifecycle (Reflection + RetryController + Regeneration)
+            correction_lifecycle: dict[str, Any] | None = None
+            if (
+                safety_intervention is None
+                and has_evidence_before_gate
+                and terminal_intervention == "ABORTED_HALLUCINATION"
+            ):
+                from backend.modules.retry.schemas.retry_dto import (
+                    RetryAction,
+                    RetryReason,
+                    RetryRequestContextDTO,
                 )
-                yield wrapper_chunk
+                from backend.modules.retry.services.retry_controller import RetryController
+
+                max_corr = min(2, max(0, int(os.getenv("RAGUARD_MAX_CORRECTION_ATTEMPTS", "1"))))
+                retry_ctrl = getattr(self, "retry_controller", None) or RetryController()
+                attempts_executed = 0
+                try:
+                    for corr_attempt in range(1, max_corr + 1):
+                        decision = await retry_ctrl.handle_retry(
+                            RetryRequestContextDTO(
+                                query_id=correlation_id,
+                                tenant_id=str(request.tenant_id),
+                                attempt_number=corr_attempt,
+                                reason=RetryReason.LOW_CONFIDENCE,
+                                last_confidence_score=min(
+                                    100.0,
+                                    max(0.0, float(final_meta.get("reliability_score", 0.0) or 0.0) * 100.0),
+                                ),
+                            )
+                        )
+                        if decision.action == RetryAction.ABORT:
+                            correction_lifecycle = {
+                                "initial_failure": "UNGROUNDED_DRAFT",
+                                "strategy": "RETRY_ABORTED",
+                                "attempts": attempts_executed,
+                                "final_validation": "FAILED",
+                                "reason_code": decision.reason_code,
+                            }
+                            break
+
+                        attempts_executed = corr_attempt
+                        strategy_used = "GROUNDED_REGENERATION"
+                        revised_evidence = evidence_chunks
+                        rewrite_orch = getattr(self, "query_rewrite_orchestrator", None)
+                        if corr_attempt == 1 and rewrite_orch is not None:
+                            try:
+                                from backend.modules.query_rewrite.schemas.rewrite_dto import (
+                                    RewriteRequestDTOv2,
+                                    RewriteStrategy,
+                                )
+                                history_strs = [
+                                    str(m.get("content", ""))
+                                    for m in (request.conversation_history or [])
+                                    if isinstance(m, dict) and m.get("content")
+                                ]
+                                rw_res = await rewrite_orch.rewrite(
+                                    RewriteRequestDTOv2(
+                                        original_query=retrieval_query,
+                                        tenant_id=str(request.tenant_id),
+                                        strategy_hint=RewriteStrategy.EXPANSION,
+                                        conversation_history=history_strs,
+                                    )
+                                )
+                                expanded_q = getattr(rw_res, "rewritten_query", None)
+                                if expanded_q and expanded_q.strip() and expanded_q.strip() != retrieval_query.strip():
+                                    if self.reliability_gateway is not None:
+                                        from backend.modules.reliability.schemas.reliability_dto import (
+                                            SearchOptionsDTO,
+                                        )
+                                        corr_rel = await self.reliability_gateway.execute_reliable_search(
+                                            query=expanded_q[:2000],
+                                            tenant_id=str(request.tenant_id),
+                                            options=SearchOptionsDTO(
+                                                query=expanded_q[:2000],
+                                                top_k=6,
+                                                sla_budget_ms=5000.0,
+                                                enable_fallback=True,
+                                                enable_zero_result_recovery=False,
+                                            ),
+                                            correlation_id=correlation_id,
+                                        )
+                                        if corr_rel and corr_rel.candidates:
+                                            revised_evidence = _to_ranked_evidence(corr_rel.candidates)
+                                            strategy_used = "QUERY_EXPANSION_AND_REGENERATION"
+                            except Exception as corr_ret_exc:
+                                logger.warning("Corrective re-retrieval skipped", error=str(corr_ret_exc))
+
+                        correction_instruction = (
+                            "CORRECTION PASS: The previous draft contained unsupported or uncited claims. "
+                            "Cite every factual claim with exact [N] markers matching the provided evidence only, "
+                            "preserve negations and numbers verbatim, and omit anything not directly supported."
+                        )
+                        base_sys = (request.custom_system_prompt or "").strip()
+                        corr_sys = f"{base_sys}\n\n{correction_instruction}".strip()
+                        corr_req = gen_request.model_copy(
+                            update={
+                                "evidence_chunks": revised_evidence,
+                                "guardrail_config": PromptGuardrailConfigDTO(custom_system_prompt=corr_sys),
+                            }
+                        )
+                        rev_chunks, rev_intervention, rev_final_meta = await _run_generation_pass(
+                            corr_req, retry_attempts + corr_attempt
+                        )
+                        if rev_intervention is None:
+                            retry_attempts += corr_attempt
+                            correction_lifecycle = {
+                                "initial_failure": "UNGROUNDED_DRAFT",
+                                "strategy": strategy_used,
+                                "attempts": corr_attempt,
+                                "final_validation": "PASSED",
+                            }
+                            if rev_chunks and rev_chunks[-1].wrapper_metadata is not None:
+                                rev_chunks[-1].wrapper_metadata["retry_attempts"] = retry_attempts
+                                rev_chunks[-1].wrapper_metadata["correction_lifecycle"] = correction_lifecycle
+                            buffered_chunks = rev_chunks
+                            terminal_intervention = None
+                            final_meta = rev_final_meta
+                            break
+                        else:
+                            correction_lifecycle = {
+                                "initial_failure": "UNGROUNDED_DRAFT",
+                                "strategy": strategy_used,
+                                "attempts": corr_attempt,
+                                "final_validation": "FAILED",
+                            }
+                            final_meta = rev_final_meta
+                    else:
+                        retry_attempts += attempts_executed
+                    if terminal_intervention is not None and correction_lifecycle and correction_lifecycle.get("strategy") == "RETRY_ABORTED":
+                        retry_attempts += attempts_executed
+                finally:
+                    retry_ctrl.clear_history(correlation_id, tenant_id=str(request.tenant_id))
+
+            if terminal_intervention in ("ABORTED_HALLUCINATION", "ABORTED_LOW_CONFIDENCE"):
+                abstention_text = (
+                    "I cannot answer this reliably because the available workspace evidence has insufficient confidence."
+                    if terminal_intervention == "ABORTED_LOW_CONFIDENCE"
+                    else "I cannot provide a verified answer from the available workspace documents because the generated response could not be grounded in the retrieved evidence."
+                )
+                aborted_meta = dict(final_meta)
+                aborted_meta["stage"] = "validation_abort"
+                aborted_meta["retry_attempts"] = retry_attempts
+                aborted_meta["safety_intervention"] = terminal_intervention
+                aborted_meta["aborted_ungrounded_draft"] = True
+                if correction_lifecycle is not None:
+                    aborted_meta["correction_lifecycle"] = correction_lifecycle
+                aborted_meta.setdefault("reliability_score", 0.0)
+                yield AIWrapperStreamChunk(
+                    chunk_index=0,
+                    text_delta=abstention_text,
+                    citations_delta=[],
+                    is_final=True,
+                    correlation_id=correlation_id,
+                    is_fully_grounded=False,
+                    namespace_used=binding.collection_name,
+                    wrapper_metadata=aborted_meta,
+                )
+            else:
+                for validated_chunk in buffered_chunks:
+                    yield validated_chunk
 
             # Step 11 & 12: Citation & Reliability (Calculated in chunks and accumulated by orchestrator downstream)
 

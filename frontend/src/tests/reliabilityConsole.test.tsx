@@ -254,7 +254,7 @@ describe('DiagnosticSandboxTab (Simulation Mode)', () => {
 
     expect(screen.getByText('[Simulation & Dry-Run Mode]')).toBeInTheDocument()
     expect(screen.getByText('Non-Mutating Sandbox')).toBeInTheDocument()
-    expect(screen.getByText(/Execute ad-hoc diagnostic tests against real retrieval vectors/i)).toBeInTheDocument()
+    expect(screen.getByText(/Execute ad-hoc simulated diagnostic tests in dry-run mode without mutating live analytics records/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Run Sandbox Dry-Run/i })).toBeInTheDocument()
   })
 })

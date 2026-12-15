@@ -169,47 +169,56 @@ class CitationExtractor:
         citations: list[CitationDTO],
         evidence_chunks: list[RankedEvidenceDTO] | None = None,
     ) -> bool:
-        """Return True if every meaningful sentence in the answer is followed by or contains
-        at least one citation marker [N].
-
-        Strategy: extract "claim units" as sentence + optional trailing citation(s).
-        A sentence that has no marker attached (inline or trailing) is flagged as
-        ungrounded. When evidence chunks are provided, each citation must also
-        map to non-empty evidence that supports the cited claim.
+        """Return True if every meaningful claim/bullet in the answer is cited and
+        supported by the cited evidence without negation or numeric contradiction.
         """
-        # Match a sentence (ending with . ! ?) optionally followed by [N] markers
-        # This handles both "claim. [1]" and "claim [1]." styles
-        claim_pattern = re.compile(
-            r"([A-Z0-9][^.!?]*[.!?])\s*(\[\d+\](?:\s*\[\d+\])*)?", re.IGNORECASE | re.DOTALL
-        )
         marker_pattern = re.compile(r"\[(\d+)\]")
 
         if not citations:
             if evidence_chunks is not None and marker_pattern.search(answer_text):
                 return False
+            if evidence_chunks:
+                # Even short answers (<= 5 words) must cite evidence when evidence exists,
+                # unless the answer contains no meaningful terms.
+                return not bool(self._meaningful_terms(answer_text))
             return len(answer_text.split()) <= 5
 
-        matches = claim_pattern.findall(answer_text)
-        if not matches:
-            # Couldn't parse sentences — fall back to checking total marker count
+        # Segment by lines/bullets first, then by sentence punctuation so unpunctuated
+        # bullet lists and multi-sentence paragraphs are both validated claim-by-claim.
+        claim_units: list[str] = []
+        for raw_line in answer_text.splitlines():
+            line = re.sub(r"^\s*(?:[-*•]+|\d+[.)])\s+", "", raw_line).strip()
+            if not line:
+                continue
+            sentence_matches = re.findall(
+                r"([^.!?]*[.!?]\s*(?:\[\d+\](?:\s*\[\d+\])*)?)", line, flags=re.DOTALL
+            )
+            if sentence_matches and "".join(sentence_matches).strip():
+                remainder = line[len("".join(sentence_matches)):].strip()
+                claim_units.extend(s.strip() for s in sentence_matches if s.strip())
+                if remainder:
+                    claim_units.append(remainder)
+            else:
+                claim_units.append(line)
+
+        if not claim_units:
             return len(marker_pattern.findall(answer_text)) > 0
 
-        for sentence, trailing_markers in matches:
-            words = sentence.split()
+        for unit in claim_units:
+            words = re.sub(r"\[\d+\]", "", unit).split()
             if len(words) <= 2:
                 continue  # Skip very short connective clauses
 
-            marker_text = f"{sentence} {trailing_markers or ''}"
-            marker_indices = [int(m) for m in marker_pattern.findall(marker_text)]
+            marker_indices = [int(m) for m in marker_pattern.findall(unit)]
             if marker_indices and (
                 evidence_chunks is None
                 or self._citations_supported_by_evidence(
-                    sentence, marker_indices, citations, evidence_chunks
+                    unit, marker_indices, citations, evidence_chunks
                 )
             ):
-                continue  # This sentence is cited
+                continue
 
-            return False  # Found a meaningful uncited sentence
+            return False  # Found an uncited or unsupported claim/bullet
 
         return True
 
@@ -239,6 +248,51 @@ class CitationExtractor:
 
         return has_supporting_evidence
 
+    _NEGATION_TERMS = frozenset({
+        "not", "no", "never", "neither", "nor", "without", "cannot",
+        "can't", "won't", "don't", "didn't", "doesn't", "isn't", "aren't",
+        "wasn't", "weren't", "hasn't", "haven't", "hadn't", "shouldn't",
+        "wouldn't", "couldn't", "false", "denied", "prohibited", "excluded",
+        "disallowed", "unavailable", "none",
+    })
+
+    def _has_negation(self, text: str) -> bool:
+        tokens = set(re.findall(r"\b[a-z]+(?:'[a-z]+)?\b", text.lower()))
+        return bool(tokens & self._NEGATION_TERMS)
+
+    def _extract_numbers(self, text: str) -> set[str]:
+        cleaned = re.sub(r"\[\d+\]", " ", text)
+        return set(re.findall(r"\b\d+(?:\.\d+)?%?\b", cleaned))
+
+    _ANTONYM_PAIRS: tuple[tuple[str, str], ...] = (
+        ("increase", "decrease"),
+        ("increased", "decreased"),
+        ("allow", "prohibit"),
+        ("allowed", "prohibited"),
+        ("enable", "disable"),
+        ("enabled", "disabled"),
+        ("include", "exclude"),
+        ("included", "excluded"),
+        ("approve", "reject"),
+        ("approved", "rejected"),
+        ("require", "optional"),
+        ("required", "optional"),
+        ("pass", "fail"),
+        ("passed", "failed"),
+        ("valid", "invalid"),
+        ("true", "false"),
+    )
+
+    def _has_antonym_conflict(self, sentence: str, evidence: str) -> bool:
+        s_tokens = set(re.findall(r"\b[a-z]+\b", sentence.lower()))
+        e_tokens = set(re.findall(r"\b[a-z]+\b", evidence.lower()))
+        for a, b in self._ANTONYM_PAIRS:
+            if (a in s_tokens and b in e_tokens and a not in e_tokens) or (
+                b in s_tokens and a in e_tokens and b not in e_tokens
+            ):
+                return True
+        return False
+
     def _evidence_supports_claim(self, sentence: str, evidence: str) -> bool:
         claim_terms = self._meaningful_terms(sentence)
         if not claim_terms:
@@ -246,6 +300,19 @@ class CitationExtractor:
 
         evidence_terms = self._meaningful_terms(evidence)
         if not evidence_terms:
+            return False
+
+        # Negation polarity check: reject direct polarity flips against cited evidence
+        if self._has_negation(sentence) != self._has_negation(evidence):
+            return False
+
+        # Antonym polarity check: reject direct antonym flips (e.g. increased vs decreased)
+        if self._has_antonym_conflict(sentence, evidence):
+            return False
+
+        # Numeric consistency check: specific figures asserted in the claim must appear in evidence
+        claim_numbers = self._extract_numbers(sentence)
+        if claim_numbers and not claim_numbers.issubset(self._extract_numbers(evidence)):
             return False
 
         overlap = claim_terms & evidence_terms

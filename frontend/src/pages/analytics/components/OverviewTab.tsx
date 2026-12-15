@@ -9,8 +9,8 @@ import type {
 } from '@/types'
 
 interface OverviewTabProps {
-  latestScore: number
-  latestMovingAvg: number
+  latestScore: number | null
+  latestMovingAvg: number | null
   successRate: SuccessRateDTO | null
   latency: LatencyAnalyticsDTO | null
   relTrends: ReliabilityTrendDTO[] | null

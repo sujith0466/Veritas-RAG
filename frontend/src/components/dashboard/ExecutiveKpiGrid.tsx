@@ -145,10 +145,10 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
           : 'text-muted-foreground',
     },
     {
-      title: 'Self-Correction Rate',
+      title: 'Retry-Assisted Success Rate',
       value: isLoading
         ? '...'
-        : hasQueries
+        : hasQueries && kpis.self_correction_rate !== null
         ? (
             <MetricCounter
               value={kpis.self_correction_rate}
@@ -157,7 +157,7 @@ export const ExecutiveKpiGrid: React.FC<ExecutiveKpiGridProps> = ({
               duration={counterDuration}
             />
           )
-        : '0.0%',
+        : 'N/A',
       subtitle: `${kpis.hallucination_prevention_count} safety interventions triggered`,
       icon: ShieldAlert,
       color: 'text-primary bg-primary/10 border-primary/20',

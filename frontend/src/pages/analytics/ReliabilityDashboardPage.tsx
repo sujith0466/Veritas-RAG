@@ -200,13 +200,13 @@ export function ReliabilityDashboardPage() {
   const historyItems = historyData?.items ?? []
   const historyTotal = historyData?.total ?? 0
 
-  // Derive latest reliability score & moving average
+  // Derive latest reliability score & moving average (honest null when no data exists)
   const latestScore =
     relHistory && relHistory.scores.length > 0
       ? relHistory.scores[relHistory.scores.length - 1]
-      : successRate
+      : successRate && successRate.total_queries > 0
       ? successRate.success_rate_percentage
-      : 95.0
+      : null
 
   const latestMovingAvg =
     relHistory && relHistory.moving_average_scores.length > 0

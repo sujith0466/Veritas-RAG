@@ -70,6 +70,7 @@ class AnalyticsRepository(BaseRepository[QueryAnalyticsRecord]):
         # 1. Active Users (distinct user_ids from ChatSession)
         user_query = select(func.count(func.distinct(ChatSession.user_id))).where(
             ChatSession.tenant_id == tenant_id,
+            ChatSession.is_deleted.is_(False),
         )
         if start_time:
             user_query = user_query.where(ChatSession.created_at >= start_time)
@@ -80,6 +81,7 @@ class AnalyticsRepository(BaseRepository[QueryAnalyticsRecord]):
         # 2. Document Count (active documents)
         doc_query = select(func.count(Document.id)).where(
             Document.tenant_id == tenant_id,
+            Document.is_deleted.is_(False),
             Document.status == DocumentStatus.READY,
         )
         document_count = (await self.session.scalar(doc_query)) or 0

@@ -60,18 +60,26 @@ class RemoteHTTPRerankerProvider(BaseRerankerProvider):
         scored: list[RankedEvidenceDTO] = []
 
         if results and isinstance(results[0], dict):
-            for item in results:
+            for rank_idx, item in enumerate(results, start=1):
                 idx = int(item["index"])
                 if 0 <= idx < len(candidates):
                     cand = candidates[idx].model_copy(
-                        update={"rerank_score": float(item["relevance_score"])}
+                        update={
+                            "raw_rerank_score": float(item["relevance_score"]),
+                            "final_rank": rank_idx,
+                        }
                     )
                     scored.append(cand)
         elif len(results) == len(candidates):
             for cand, score in zip(candidates, results):
-                scored.append(cand.model_copy(update={"rerank_score": float(score)}))
-            scored.sort(key=lambda c: c.rerank_score or 0.0, reverse=True)
-            scored = scored[:top_k]
+                scored.append(
+                    cand.model_copy(update={"raw_rerank_score": float(score)})
+                )
+            scored.sort(key=lambda c: c.raw_rerank_score or 0.0, reverse=True)
+            scored = [
+                cand.model_copy(update={"final_rank": rank_idx})
+                for rank_idx, cand in enumerate(scored[:top_k], start=1)
+            ]
         else:
             raise RerankerTimeoutError("Unexpected remote reranker response schema")
 

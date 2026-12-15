@@ -58,8 +58,11 @@ class ExecutionIntelligenceService:
             cutoff = now_utc - timedelta(hours=24)
             time_window = "24h"
 
-        # Base query filtered by tenant_id
-        base_filter = [QueryAnalyticsRecord.tenant_id == tenant_id]
+        # Base query filtered by tenant_id and soft-delete flag
+        base_filter = [
+            QueryAnalyticsRecord.tenant_id == tenant_id,
+            QueryAnalyticsRecord.is_deleted.is_(False),
+        ]
 
         if cutoff is not None:
             base_filter.append(QueryAnalyticsRecord.created_at >= cutoff)
@@ -96,6 +99,7 @@ class ExecutionIntelligenceService:
             ret_check = await self._session.execute(
                 select(RetrievalQueryLog.correlation_id).where(
                     RetrievalQueryLog.tenant_id == tenant_id,
+                    RetrievalQueryLog.is_deleted.is_(False),
                     RetrievalQueryLog.correlation_id.in_(corr_ids),
                 )
             )
@@ -143,6 +147,7 @@ class ExecutionIntelligenceService:
             select(QueryAnalyticsRecord).where(
                 QueryAnalyticsRecord.id == parsed_uuid,
                 QueryAnalyticsRecord.tenant_id == tenant_id,
+                QueryAnalyticsRecord.is_deleted.is_(False),
             )
         )
         record = q_record.scalar_one_or_none()
@@ -157,6 +162,7 @@ class ExecutionIntelligenceService:
             ret_res = await self._session.execute(
                 select(RetrievalQueryLog).where(
                     RetrievalQueryLog.tenant_id == tenant_id,
+                    RetrievalQueryLog.is_deleted.is_(False),
                     RetrievalQueryLog.correlation_id == record.correlation_id,
                 )
             )

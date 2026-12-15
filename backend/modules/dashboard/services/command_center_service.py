@@ -168,8 +168,20 @@ class CommandCenterService:
             func.percentile_cont(0.90).within_group(QueryAnalyticsRecord.total_duration_ms),
             func.percentile_cont(0.95).within_group(QueryAnalyticsRecord.total_duration_ms),
             func.percentile_cont(0.99).within_group(QueryAnalyticsRecord.total_duration_ms),
-            func.sum(case((QueryAnalyticsRecord.retry_attempts > 0, 1), else_=0)),
-        ).where(QueryAnalyticsRecord.tenant_id == tenant_id)
+            func.sum(
+                case(
+                    (
+                        (QueryAnalyticsRecord.retry_attempts > 0)
+                        & (QueryAnalyticsRecord.outcome == "SUCCESS"),
+                        1,
+                    ),
+                    else_=0,
+                )
+            ),
+        ).where(
+            QueryAnalyticsRecord.tenant_id == tenant_id,
+            QueryAnalyticsRecord.is_deleted.is_(False),
+        )
 
         if cutoff is not None:
             stats_query = stats_query.where(QueryAnalyticsRecord.created_at >= cutoff)
@@ -208,7 +220,7 @@ class CommandCenterService:
             p90_ms = None
             p95_ms = None
             p99_ms = None
-            self_correction_rate = 0.0
+            self_correction_rate = None
 
         latency_percentiles = CommandLatencyPercentilesDTO(
             p50_ms=p50_ms,
@@ -221,7 +233,10 @@ class CommandCenterService:
         # 4. Outcomes Breakdown
         outcomes_query = (
             select(QueryAnalyticsRecord.outcome, func.count(QueryAnalyticsRecord.id))
-            .where(QueryAnalyticsRecord.tenant_id == tenant_id)
+            .where(
+                QueryAnalyticsRecord.tenant_id == tenant_id,
+                QueryAnalyticsRecord.is_deleted.is_(False),
+            )
         )
         if cutoff is not None:
             outcomes_query = outcomes_query.where(QueryAnalyticsRecord.created_at >= cutoff)
@@ -272,6 +287,13 @@ class CommandCenterService:
         except Exception:
             active_workspaces = 1
 
+        safety_interventions_total = aborted_hallucination + aborted_low_conf
+        safety_intervention_rate = (
+            round((safety_interventions_total / total_queries) * 100.0, 2)
+            if total_queries > 0
+            else None
+        )
+
         kpis = CommandKpisDTO(
             total_queries=total_queries,
             avg_reliability_score=avg_reliability_score,
@@ -279,8 +301,17 @@ class CommandCenterService:
             avg_latency_ms=avg_latency_ms,
             p95_latency_ms=p95_ms,
             self_correction_rate=self_correction_rate,
+            # Separate rates remain None (N/A) unless dedicated per-stage telemetry
+            # distinguishes retrieval recovery, answer correction, exhaustion, and provider retries.
+            retrieval_recovery_rate=None,
+            answer_self_correction_rate=None,
+            correction_attempt_rate=None,
+            correction_success_rate=None,
+            safety_intervention_rate=safety_intervention_rate,
+            retry_exhaustion_rate=None,
+            provider_retry_rate=None,
             clarification_rate=clarification_rate,
-            hallucination_prevention_count=aborted_hallucination + aborted_low_conf,
+            hallucination_prevention_count=safety_interventions_total,
             active_tenants=active_tenants,
             active_workspaces=active_workspaces,
         )
@@ -293,7 +324,10 @@ class CommandCenterService:
                 func.avg(QueryAnalyticsRecord.reliability_score).label("avg_rel"),
                 func.count(QueryAnalyticsRecord.id).label("q_count"),
             )
-            .where(QueryAnalyticsRecord.tenant_id == tenant_id)
+            .where(
+                QueryAnalyticsRecord.tenant_id == tenant_id,
+                QueryAnalyticsRecord.is_deleted.is_(False),
+            )
         )
         if cutoff is not None:
             trend_query = trend_query.where(QueryAnalyticsRecord.created_at >= cutoff)
@@ -317,27 +351,54 @@ class CommandCenterService:
             func.count(Document.id),
             func.sum(case((Document.status == DocumentStatus.READY, 1), else_=0)),
             func.sum(case((Document.status == DocumentStatus.FAILED, 1), else_=0)),
-        ).where(Document.tenant_id == tenant_id)
+        ).where(
+            Document.tenant_id == tenant_id,
+            Document.is_deleted.is_(False),
+        )
         doc_res = await self._session.execute(doc_query)
         total_docs, processed_docs, failed_docs = doc_res.first() or (0, 0, 0)
 
         chunk_res = await self._session.execute(
-            select(func.count(DocumentChunk.id)).where(DocumentChunk.tenant_id == tenant_id)
+            select(func.count(DocumentChunk.id)).where(
+                DocumentChunk.tenant_id == tenant_id,
+                DocumentChunk.is_deleted.is_(False),
+            )
         )
         total_chunks = chunk_res.scalar() or 0
 
         emb_res = await self._session.execute(
-            select(func.count(ChunkEmbedding.id)).where(ChunkEmbedding.tenant_id == tenant_id)
+            select(func.count(ChunkEmbedding.id)).where(
+                ChunkEmbedding.tenant_id == tenant_id,
+                ChunkEmbedding.is_deleted.is_(False),
+            )
         )
         total_embeddings = emb_res.scalar() or 0
 
+        active_job_statuses = (
+            "PENDING",
+            "QUEUED",
+            "VALIDATING",
+            "EXTRACTING",
+            "OCR",
+            "MANIFEST_GENERATING",
+            "CHUNKING",
+            "EMBEDDING",
+            "VECTOR_SYNC",
+            "INDEXING",
+        )
+        failed_job_statuses = ("FAILED", "DLQ")
+
         job_query = (
             select(
-                func.sum(case((ProcessingJob.status == "PENDING", 1), else_=0)),
-                func.sum(case((ProcessingJob.status == "FAILED", 1), else_=0)),
+                func.sum(case((ProcessingJob.status.in_(active_job_statuses), 1), else_=0)),
+                func.sum(case((ProcessingJob.status.in_(failed_job_statuses), 1), else_=0)),
             )
             .join(Document, ProcessingJob.document_id == Document.id)
-            .where(Document.tenant_id == tenant_id)
+            .where(
+                Document.tenant_id == tenant_id,
+                Document.is_deleted.is_(False),
+                ProcessingJob.is_deleted.is_(False),
+            )
         )
         job_res = await self._session.execute(job_query)
         pending_jobs, failed_jobs = job_res.first() or (0, 0)
@@ -358,6 +419,7 @@ class CommandCenterService:
             select(QueryAnalyticsRecord)
             .where(
                 QueryAnalyticsRecord.tenant_id == tenant_id,
+                QueryAnalyticsRecord.is_deleted.is_(False),
                 QueryAnalyticsRecord.outcome.in_(
                     ("ABORTED_HALLUCINATION", "ABORTED_LOW_CONFIDENCE", "POLICY_VIOLATION")
                 ),

@@ -13,16 +13,29 @@ interface ReliabilityScoreCardProps {
 }
 
 export function ReliabilityScoreCard({
-  score = 0,
-  movingAverage = 0,
+  score = null,
+  movingAverage = null,
   successRate,
   latency,
   isLoading = false,
 }: ReliabilityScoreCardProps) {
-  const displayScore = toPresentationPercentage(score, 95.0)
-  const displayAvg = toPresentationPercentage(movingAverage, displayScore)
+  const hasScore = score !== null && score !== undefined
+  const displayScore = hasScore ? toPresentationPercentage(score, 0) : null
+  const displayAvg =
+    movingAverage !== null && movingAverage !== undefined
+      ? toPresentationPercentage(movingAverage, displayScore ?? 0)
+      : displayScore
 
-  const getStatusInfo = (s: number) => {
+  const getStatusInfo = (s: number | null) => {
+    if (s === null) {
+      return {
+        label: 'No Data',
+        color: 'text-muted-foreground',
+        bgColor: 'bg-muted/30 border-border/50',
+        icon: Activity,
+        description: 'No executed queries recorded in this time window.',
+      }
+    }
     if (s >= 90) {
       return {
         label: 'Optimal Reliability',
@@ -57,7 +70,8 @@ export function ReliabilityScoreCard({
   // Calculate SVG circular progress
   const radius = 64
   const circumference = 2 * Math.PI * radius
-  const strokeDashoffset = circumference - (displayScore / 100) * circumference
+  const strokeDashoffset =
+    displayScore !== null ? circumference - (displayScore / 100) * circumference : circumference
 
   return (
     <Card className="relative overflow-hidden border-border/60 bg-gradient-to-br from-surface/80 via-surface/50 to-surface/90 backdrop-blur-xl shadow-lg">
@@ -69,7 +83,7 @@ export function ReliabilityScoreCard({
             Unified AI Reliability Score
           </CardTitle>
           <CardDescription className="text-xs text-muted-foreground mt-0.5">
-            Composite score across confidence, reflection validation, and retrieval quality
+            Composite score across retrieval relevance, citation grounding, and evidence coverage
           </CardDescription>
         </div>
         <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${status.bgColor} ${status.color}`}>
@@ -111,7 +125,7 @@ export function ReliabilityScoreCard({
                 animate={{ opacity: 1, scale: 1 }}
                 className="text-4xl font-extrabold tracking-tight text-foreground"
               >
-                {isLoading ? '...' : `${displayScore.toFixed(1)}`}
+                {isLoading ? '...' : displayScore !== null ? `${displayScore.toFixed(1)}` : 'N/A'}
               </motion.span>
               <span className="text-[10px] font-medium tracking-wider uppercase text-muted-foreground mt-0.5">
                 Out of 100
@@ -129,7 +143,7 @@ export function ReliabilityScoreCard({
                 <TrendingUp className="h-3.5 w-3.5 text-primary" />
               </div>
               <div className="text-xl font-bold text-foreground">
-                {isLoading ? '...' : displayAvg.toFixed(1)}
+                {isLoading ? '...' : displayAvg !== null ? displayAvg.toFixed(1) : 'N/A'}
               </div>
               <div className="text-[11px] text-muted-foreground mt-0.5">
                 3-Bucket trend

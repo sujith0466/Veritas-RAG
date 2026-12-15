@@ -267,7 +267,22 @@ class ReliabilityGateway:
                     error_code=None,
                 )
 
-        if not m4_result.final_evidence and options.enable_zero_result_recovery:
+        raw_dense = getattr(m4_result, "dense_candidate_count", 0)
+        raw_sparse = getattr(m4_result, "sparse_candidate_count", 0)
+        had_raw_candidates = (
+            isinstance(raw_dense, int)
+            and isinstance(raw_sparse, int)
+            and (raw_dense + raw_sparse) > 0
+        )
+
+        if not m4_result.final_evidence and had_raw_candidates:
+            logger.info(
+                "Primary hybrid search had raw candidates rejected by active-document validation or relevance threshold; skipping zero-result broadening",
+                tenant_id=tenant_id,
+                raw_dense=raw_dense,
+                raw_sparse=raw_sparse,
+            )
+        elif not m4_result.final_evidence and options.enable_zero_result_recovery:
             logger.info(
                 "Primary hybrid search returned 0 candidates; invoking zero-result recovery",
                 tenant_id=tenant_id,

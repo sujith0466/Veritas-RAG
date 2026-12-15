@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, Request, status
@@ -88,6 +89,8 @@ async def stream_ai_request(
                 recoverable=False,
             )
             yield err.to_sse_string()
+        except asyncio.CancelledError:
+            raise
         except Exception:
             err = SSEMessageDTO.error(
                 code="INTERNAL_ERROR",
@@ -144,19 +147,32 @@ async def generate_ai_request(
     grounded = False
     final_meta: dict = {}
 
-    async for chunk in service.stream_request(dto, user.id, correlation_id):
-        content += chunk.text_delta
-        if chunk.is_final:
-            citations = [c.model_dump() for c in chunk.citations_delta]
-            if chunk.wrapper_metadata:
-                final_meta = dict(chunk.wrapper_metadata)
+    from backend.modules.security.middleware.evaluators import PolicyViolationError
+    from backend.ai.wrapper.service import WorkspaceValidationError
 
-            if chunk.wrapper_metadata and "reliability_score" in chunk.wrapper_metadata:
-                reliability = chunk.wrapper_metadata["reliability_score"]
-            else:
-                reliability = 0.5  # Fallback if uncalculated
+    try:
+        async for chunk in service.stream_request(dto, user.id, correlation_id):
+            content += chunk.text_delta
+            if chunk.is_final:
+                citations = [c.model_dump() for c in chunk.citations_delta]
+                if chunk.wrapper_metadata:
+                    final_meta = dict(chunk.wrapper_metadata)
 
-            grounded = chunk.is_fully_grounded
+                if chunk.wrapper_metadata and "reliability_score" in chunk.wrapper_metadata:
+                    reliability = chunk.wrapper_metadata["reliability_score"]
+                else:
+                    reliability = 0.5  # Fallback if uncalculated
+
+                grounded = chunk.is_fully_grounded
+    except WorkspaceValidationError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except PolicyViolationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="An internal error occurred during AI generation.",
+        ) from exc
 
     await _record_ai_route_usage(
         workspace_id=dto.workspace_id,
