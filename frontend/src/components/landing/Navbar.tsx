@@ -34,9 +34,10 @@ export function Navbar() {
   mobileMenuOpenRef.current = mobileMenuOpen
   isFocusWithinRef.current = isFocusWithin
   const sectionAnchorsRef = useRef<{
+    platformTop: number | null
     postArchTop: number | null
     sections: Array<{ id: string; top: number }>
-  }>({ postArchTop: null, sections: [] })
+  }>({ platformTop: null, postArchTop: null, sections: [] })
 
   const status = useAuthStore((s) => s.status)
   const isAuthenticated = status === 'AUTHENTICATED'
@@ -48,10 +49,12 @@ export function Navbar() {
 
   const refreshSectionAnchors = useCallback(() => {
     if (location.pathname !== '/') {
-      sectionAnchorsRef.current = { postArchTop: null, sections: [] }
+      sectionAnchorsRef.current = { platformTop: null, postArchTop: null, sections: [] }
       return
     }
 
+    const platformEl = document.getElementById('platform')
+    const platformTop = platformEl ? getLayeredAnchorTop(platformEl) : null
     const postArchEl = document.getElementById(POST_ARCHITECTURE_ID)
     const postArchTop = postArchEl ? getLayeredAnchorTop(postArchEl) : null
     const sections: Array<{ id: string; top: number }> = []
@@ -62,7 +65,7 @@ export function Navbar() {
         sections.push({ id, top: getLayeredAnchorTop(el) })
       }
     }
-    sectionAnchorsRef.current = { postArchTop, sections }
+    sectionAnchorsRef.current = { platformTop, postArchTop, sections }
   }, [location.pathname])
 
   const resolveActiveSection = useCallback((): string => {
@@ -107,7 +110,14 @@ export function Navbar() {
       const nextScrolled = currentY > 70
       setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled))
 
-      if (currentY <= 48 || mobileMenuOpenRef.current || isFocusWithinRef.current) {
+      const platformTop = sectionAnchorsRef.current.platformTop
+      if (location.pathname === '/' && platformTop !== null && platformTop > 0) {
+        // Show navbar only while viewing the Hero section; hide across all subsequent sections
+        const heroEndY = Math.max(120, platformTop - NAVBAR_OFFSET)
+        const inHero = currentY < heroEndY || mobileMenuOpenRef.current || isFocusWithinRef.current
+        setIsNavVisible((prev) => (prev === inHero ? prev : inHero))
+        lastScrollYRef.current = currentY
+      } else if (currentY <= 48 || mobileMenuOpenRef.current || isFocusWithinRef.current) {
         setIsNavVisible((prev) => (prev ? prev : true))
         lastScrollYRef.current = currentY
       } else {
@@ -286,7 +296,7 @@ export function Navbar() {
           </a>
         </motion.div>
 
-        {/* Zone 2: Center Crystal Liquid Navigation Capsule */}
+        {/* Zone 2: Center Transparent Navigation */}
         <motion.nav
           aria-label="Primary Landing Navigation"
           data-testid="navbar-crystal-capsule"
@@ -295,20 +305,10 @@ export function Navbar() {
           transition={navMotion.transition}
           onMouseLeave={() => setHoveredLink(null)}
           className={cn(
-            'hidden md:flex relative items-center space-x-1 px-2 py-1.5 rounded-full',
-            'bg-background/55 dark:bg-surface/45 backdrop-blur-xl',
-            'border border-white/35 dark:border-white/12',
-            'shadow-[0_8px_32px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.55)]',
-            'dark:shadow-[0_10px_36px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)]',
+            'hidden md:flex relative items-center space-x-1 px-2 py-1.5 rounded-full bg-transparent',
             effectiveVisible ? 'pointer-events-auto' : 'pointer-events-none'
           )}
         >
-          {/* Subtle Crystal Top Specular Reflection */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent via-white/70 dark:via-white/30 to-transparent"
-          />
-
           {navLinks.map((link) => {
             const isActive = activeSection === link.href
             return (
@@ -320,14 +320,16 @@ export function Navbar() {
                 aria-current={isActive ? 'location' : undefined}
                 className={cn(
                   'relative px-4 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-full',
-                  isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
+                  isActive
+                    ? 'text-teal-700 dark:text-teal-200'
+                    : 'text-slate-900 hover:text-teal-700 dark:text-slate-100 dark:hover:text-teal-200'
                 )}
               >
                 <span className="relative z-10">{link.label}</span>
                 {hoveredLink === link.label && (
                   <motion.div
                     layoutId={shouldReduceMotion ? undefined : 'navbar-hover'}
-                    className="absolute inset-0 rounded-full -z-0 bg-white/55 dark:bg-white/10 border border-white/50 dark:border-white/15 shadow-[0_2px_10px_rgba(15,23,42,0.06),inset_0_1px_0_rgba(255,255,255,0.6)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                    className="absolute inset-0 rounded-full -z-0 bg-teal-500/10 border border-teal-600/20 dark:bg-white/10 dark:border-white/20"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -337,7 +339,7 @@ export function Navbar() {
                 {isActive && hoveredLink !== link.label && (
                   <motion.div
                     layoutId={shouldReduceMotion ? undefined : 'navbar-active'}
-                    className="absolute inset-0 rounded-full -z-0 bg-white/70 dark:bg-white/14 border border-white/60 dark:border-white/20 shadow-[0_2px_12px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.7)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]"
+                    className="absolute inset-0 rounded-full -z-0 bg-teal-500/12 border border-teal-600/30 dark:bg-teal-400/15 dark:border-teal-300/35"
                     transition={shouldReduceMotion ? { duration: 0.08 } : { type: 'spring', stiffness: 420, damping: 32 }}
                   />
                 )}
@@ -373,13 +375,13 @@ export function Navbar() {
               Launch Workspace
             </MagneticButton>
           ) : (
-            <div className="rounded-full p-0.5 bg-background/55 dark:bg-surface/45 backdrop-blur-xl border border-white/35 dark:border-white/15 shadow-[0_6px_24px_rgba(15,23,42,0.10),inset_0_1px_0_rgba(255,255,255,0.5)] dark:shadow-[0_8px_28px_rgba(0,0,0,0.40),inset_0_1px_0_rgba(255,255,255,0.15)]">
+            <div className="rounded-full p-0.5 bg-transparent">
               <UserMenu />
             </div>
           )}
         </motion.div>
 
-        {/* Mobile Controls (Profile Avatar if authenticated + Glass Menu Toggle) */}
+        {/* Mobile Controls (Profile Avatar if authenticated + Transparent Menu Toggle) */}
         <motion.div
           initial={profileMotion.initial}
           animate={profileMotion.animate}
@@ -390,13 +392,13 @@ export function Navbar() {
           )}
         >
           {isAuthenticated && (
-            <div className="rounded-full p-0.5 bg-background/55 dark:bg-surface/45 backdrop-blur-xl border border-white/35 dark:border-white/15 shadow-[0_4px_16px_rgba(15,23,42,0.10)]">
+            <div className="rounded-full p-0.5 bg-transparent">
               <UserMenu />
             </div>
           )}
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-full bg-background/55 dark:bg-surface/45 backdrop-blur-xl border border-white/35 dark:border-white/15 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary shadow-[0_4px_16px_rgba(15,23,42,0.08)]"
+            className="p-2 rounded-full bg-transparent text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label="Toggle menu"
             aria-expanded={mobileMenuOpen}
           >

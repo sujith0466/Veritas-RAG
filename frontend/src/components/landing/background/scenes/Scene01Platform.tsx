@@ -3,20 +3,21 @@ import type { SceneMotionProps } from './SceneTypes'
 
 /**
  * Scene 01 — Platform Metrics + Product Showcase
- * Concept: Enterprise Intelligence Operations Centre
- * Pairs the bespoke 3D operations-centre backdrop with scroll-driven camera depth,
- * telemetry wall ambient pulses, and horizontal operational data-stream sweeps.
+ * Concept: Veritas Intelligence Engine
+ * Pairs the bespoke 3D orbital intelligence core & knowledge monoliths backdrop
+ * with scroll-driven camera depth, subtle ambient telemetry pulses, and data-stream sweeps.
  */
 export function Scene01Platform({ smoothProgress, enableMotion, isInView }: SceneMotionProps) {
   const cameraY = useTransform(smoothProgress, [0, 1], [-24, 24])
-  const cameraScale = useTransform(smoothProgress, [0, 0.5, 1], [1.03, 1.08, 1.12])
+  const cameraScale = useTransform(smoothProgress, [0, 0.5, 1], [1.03, 1.07, 1.11])
   const lightShiftY = useTransform(smoothProgress, [0, 1], [35, -35])
 
   const animateLoop = enableMotion && isInView
 
   return (
     <>
-      {/* 1. Deep 3D Operations Centre Backdrop */}
+      {/* 1. Deep 3D Veritas Intelligence Engine Backdrop */}
+      <div className="absolute inset-0 bg-[#041016]" />
       <motion.div
         style={
           enableMotion
@@ -26,27 +27,27 @@ export function Scene01Platform({ smoothProgress, enableMotion, isInView }: Scen
         className="absolute -inset-6 overflow-hidden"
       >
         <img
-          src="/platform-operations-centre.jpg"
+          src="/images/landing/veritas-intelligence-engine.webp"
           alt=""
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-cover object-center opacity-[0.60] md:opacity-[0.76] dark:opacity-[0.38] dark:md:opacity-[0.52] select-none contrast-[1.04] saturate-[1.08]"
+          className="w-full h-full object-cover object-[60%_38%] md:object-[54%_42%] opacity-[0.86] md:opacity-[0.92] select-none contrast-[1.04] saturate-[1.04]"
         />
       </motion.div>
 
-      {/* 2. Seamless Edge Vignette & Central Readability Scrim */}
+      {/* 2. Restrained Dark-Petrol Edge Vignette & Subtle Central Readability Scrim */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, hsl(var(--background)) 0%, transparent 15%, transparent 85%, hsl(var(--background)) 100%)',
+            'linear-gradient(to bottom, rgba(4, 16, 22, 0.55) 0%, transparent 10%, transparent 90%, rgba(4, 16, 22, 0.65) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 68% 60% at 50% 48%, hsl(var(--background) / 0.42) 0%, hsl(var(--background) / 0.14) 65%, transparent 100%)',
+            'radial-gradient(ellipse 70% 56% at 50% 44%, rgba(4, 16, 22, 0.28) 0%, rgba(4, 16, 22, 0.10) 65%, transparent 100%)',
         }}
       />
 

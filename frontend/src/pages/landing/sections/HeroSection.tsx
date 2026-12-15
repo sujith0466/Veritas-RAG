@@ -72,7 +72,7 @@ export function HeroSection() {
   }, [isReady])
 
   return (
-    <section className="relative pt-28 pb-16 lg:pt-40 lg:pb-24 overflow-hidden">
+    <section className="relative min-h-[100svh] md:min-h-[104svh] flex flex-col justify-center pt-28 pb-14 lg:pt-36 lg:pb-16 overflow-hidden">
       {/* Top gradient line */}
       <div className="absolute top-0 w-full h-px bg-gradient-to-r from-transparent via-border to-transparent" />
 
@@ -145,7 +145,7 @@ export function HeroSection() {
 
         {/* Trust strip */}
         <motion.div
-          className="mt-20 pt-10 border-t border-border/40"
+          className="mt-24 sm:mt-28 lg:mt-32 pt-10 border-t border-border/40"
           initial={{ opacity: 0 }}
           animate={isReady ? { opacity: 1 } : { opacity: 0 }}
           transition={

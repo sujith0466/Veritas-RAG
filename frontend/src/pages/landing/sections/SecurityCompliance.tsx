@@ -128,7 +128,7 @@ export function SecurityCompliance() {
   const meshRotateX = useTransform(smoothProgress, [0.22, 0.48, 0.72, 0.94], [4, 0, 0, -3])
   const meshRotateY = useTransform(smoothProgress, [0.22, 0.48, 0.72, 0.94], [-4, 0, 0, 3])
   const meshScale = useTransform(smoothProgress, [0.22, 0.48, 0.72, 0.94], [0.95, 1, 1, 0.95])
-  const circuitOpacity = useTransform(smoothProgress, [0.26, 0.48, 0.72, 0.9], [0.1, 0.85, 0.85, 0.1])
+  const circuitOpacity = useTransform(smoothProgress, [0.26, 0.48, 0.72, 0.9], [0.2, 1, 1, 0.2])
 
   return (
     <section
@@ -165,11 +165,11 @@ export function SecurityCompliance() {
                   }
                 : undefined
             }
-            className="lg:col-span-5 max-w-2xl"
+            className="lg:col-span-5 max-w-2xl rounded-2xl bg-[#041419]/62 backdrop-blur-md border border-teal-300/20 p-6 sm:p-7 shadow-[0_14px_34px_-12px_rgba(2,10,14,0.58)]"
           >
             <FadeUp>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface/90 border border-primary/25 shadow-xs mb-4 text-[11px] font-mono font-semibold uppercase tracking-wider text-primary">
-                <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#062228]/85 border border-teal-400/35 shadow-xs mb-4 text-[11px] font-mono font-semibold uppercase tracking-wider text-teal-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-300" />
                 <span>Zero-Trust Security Boundary</span>
               </div>
               <SectionHeading
@@ -177,11 +177,13 @@ export function SecurityCompliance() {
                 subtitle="Your data is your most valuable asset. Veritas RAG is engineered from the ground up to exceed the strictest enterprise security and compliance requirements."
                 align="left"
                 className="mb-7"
+                titleClassName="text-slate-50 drop-shadow-[0_2px_10px_rgba(2,10,14,0.7)]"
+                subtitleClassName="text-slate-200/95 drop-shadow-[0_1px_6px_rgba(2,10,14,0.7)]"
               />
             </FadeUp>
 
             <FadeUp delay={0.1}>
-              <p className="text-base sm:text-lg text-muted-foreground leading-relaxed">
+              <p className="text-base sm:text-lg text-slate-200/95 leading-relaxed drop-shadow-[0_1px_6px_rgba(2,10,14,0.7)]">
                 We guarantee that private knowledge never leaks across tenant boundaries. Our strict Role-Based Access Control (RBAC) ensures users only retrieve context they are explicitly authorized to view, completely eliminating cross-contamination in LLM generation.
               </p>
             </FadeUp>
@@ -217,39 +219,55 @@ export function SecurityCompliance() {
               >
                 {/* Structural backbone paths connecting left/right columns & governance base */}
                 <path
-                  d="M 150 48 L 450 48 M 300 48 L 300 372 M 150 112 L 450 112 M 150 206 L 450 206 M 150 300 L 450 300"
-                  stroke="hsl(var(--primary))"
-                  strokeOpacity="0.16"
-                  strokeWidth="1.2"
+                  d="M 150 48 L 450 48 M 300 48 L 300 310 M 150 112 L 450 112 M 150 206 L 450 206 M 150 300 L 450 300"
+                  stroke="rgba(45, 212, 191, 0.42)"
+                  strokeWidth="1.4"
                   strokeDasharray="4 4"
                 />
+              </motion.svg>
+
+              {/* Center-gutter animated spine pulse & intersection dots (clearly visible between columns, above card 07) */}
+              <motion.svg
+                aria-hidden="true"
+                viewBox="0 0 600 420"
+                fill="none"
+                preserveAspectRatio="none"
+                style={enable3D ? { opacity: circuitOpacity } : undefined}
+                className="hidden sm:block pointer-events-none absolute inset-0 w-full h-full z-20"
+              >
                 {/* Restrained light pulse travelling along the central security spine (only when in view) */}
                 {enable3D && isInView && (
                   <path
-                    d="M 300 48 L 300 372"
-                    stroke="hsl(var(--primary))"
-                    strokeOpacity="0.55"
-                    strokeWidth="1.8"
+                    d="M 300 44 L 300 304"
+                    stroke="rgba(52, 211, 153, 0.95)"
+                    strokeWidth="2.4"
                     strokeLinecap="round"
-                    className="sec-circuit-pulse motion-reduce:animate-none"
+                    className="sec-circuit-pulse motion-reduce:animate-none drop-shadow-[0_0_6px_rgba(45,212,191,0.85)]"
                   />
                 )}
-                {/* Subtle intersection nodes */}
+                {/* Clearly visible intersection nodes in the center gutter */}
                 {[
-                  [300, 112],
-                  [300, 206],
-                  [300, 300],
+                  [300, 104],
+                  [300, 200],
+                  [300, 296],
                 ].map(([cx, cy], idx) => (
-                  <circle
-                    key={idx}
-                    cx={cx}
-                    cy={cy}
-                    r="3.5"
-                    fill="hsl(var(--surface))"
-                    stroke="hsl(var(--primary))"
-                    strokeOpacity="0.45"
-                    strokeWidth="1.4"
-                  />
+                  <g key={idx}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r="6"
+                      fill="rgba(45, 212, 191, 0.22)"
+                    />
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r="3.5"
+                      fill="#2dd4bf"
+                      stroke="#ecfeff"
+                      strokeOpacity="0.9"
+                      strokeWidth="1.2"
+                    />
+                  </g>
                 ))}
               </motion.svg>
 

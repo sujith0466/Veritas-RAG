@@ -8,9 +8,18 @@ interface SectionHeadingProps {
   subtitle?: string
   align?: 'left' | 'center'
   className?: string
+  titleClassName?: string
+  subtitleClassName?: string
 }
 
-export function SectionHeading({ title, subtitle, align = 'center', className }: SectionHeadingProps) {
+export function SectionHeading({
+  title,
+  subtitle,
+  align = 'center',
+  className,
+  titleClassName,
+  subtitleClassName,
+}: SectionHeadingProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const isInView = useInView(containerRef, { once: true, amount: 0.05 })
   const shouldReduceMotion = useReducedMotion()
@@ -31,7 +40,7 @@ export function SectionHeading({ title, subtitle, align = 'center', className }:
             ? { duration: 0 }
             : { duration: 0.5, ease: [0.16, 1, 0.3, 1] }
         }
-        className="text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-foreground"
+        className={cn("text-3xl md:text-4xl lg:text-5xl font-semibold tracking-tight text-foreground", titleClassName)}
       >
         {title}
       </motion.h2>
@@ -44,7 +53,7 @@ export function SectionHeading({ title, subtitle, align = 'center', className }:
               ? { duration: 0 }
               : { duration: 0.45, ease: [0.16, 1, 0.3, 1], delay: 0.08 }
           }
-          className="text-lg md:text-xl text-muted-foreground leading-relaxed"
+          className={cn("text-lg md:text-xl text-muted-foreground leading-relaxed", subtitleClassName)}
         >
           {subtitle}
         </motion.p>

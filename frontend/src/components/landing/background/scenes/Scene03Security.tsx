@@ -30,7 +30,7 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
           alt=""
           loading="lazy"
           decoding="async"
-          className="w-full h-full object-cover object-center opacity-[0.48] md:opacity-[0.60] dark:opacity-[0.40] dark:md:opacity-[0.52] select-none contrast-[1.02] saturate-[0.76] brightness-[0.90]"
+          className="w-full h-full object-cover object-center opacity-[0.80] md:opacity-[0.90] dark:opacity-[0.66] dark:md:opacity-[0.78] select-none contrast-[1.05] saturate-[1.0] brightness-[0.92]"
         />
 
         {/* Lightweight feathered gradient softening over side glass-bay embedded labels */}
@@ -38,14 +38,14 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
           className="hidden md:block absolute top-[24%] left-[4%] w-[22%] h-[42%] pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 75% 75% at 50% 50%, hsl(var(--background) / 0.62) 0%, hsl(var(--background) / 0.32) 55%, transparent 100%)',
+              'radial-gradient(ellipse 75% 75% at 50% 50%, hsl(var(--background) / 0.20) 0%, hsl(var(--background) / 0.08) 55%, transparent 100%)',
           }}
         />
         <div
           className="hidden md:block absolute top-[21%] right-[4%] w-[22%] h-[48%] pointer-events-none"
           style={{
             background:
-              'radial-gradient(ellipse 75% 75% at 50% 50%, hsl(var(--background) / 0.62) 0%, hsl(var(--background) / 0.32) 55%, transparent 100%)',
+              'radial-gradient(ellipse 75% 75% at 50% 50%, hsl(var(--background) / 0.20) 0%, hsl(var(--background) / 0.08) 55%, transparent 100%)',
           }}
         />
       </motion.div>
@@ -55,14 +55,14 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, hsl(var(--background)) 0%, transparent 14%, transparent 86%, hsl(var(--background)) 100%)',
+            'linear-gradient(to bottom, hsl(var(--background) / 0.36) 0%, hsl(var(--background) / 0.10) 5%, transparent 11%, transparent 89%, hsl(var(--background) / 0.10) 95%, hsl(var(--background) / 0.36) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 62% 58% at 50% 50%, hsl(var(--background) / 0.68) 0%, hsl(var(--background) / 0.30) 58%, transparent 100%)',
+            'radial-gradient(ellipse 46% 52% at 28% 54%, hsl(var(--background) / 0.24) 0%, hsl(var(--background) / 0.08) 54%, transparent 100%)',
         }}
       />
 

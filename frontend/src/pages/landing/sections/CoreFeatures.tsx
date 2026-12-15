@@ -113,9 +113,9 @@ const CoreFeaturePlane = memo(function CoreFeaturePlane({
         aria-hidden="true"
         style={enable3D ? { transform: 'translate3d(0, 10px, -22px)' } : undefined}
         className={cn(
-          'hidden lg:block pointer-events-none absolute inset-0 rounded-2xl border border-primary/25',
-          'bg-gradient-to-br from-primary/[0.08] via-surface/60 to-primary/[0.03] dark:from-primary/[0.14] dark:via-surface/40 dark:to-transparent',
-          'shadow-[0_18px_36px_-14px_rgba(15,23,42,0.16)] dark:shadow-[0_20px_40px_-14px_rgba(0,0,0,0.65)]',
+          'hidden lg:block pointer-events-none absolute inset-0 rounded-2xl border border-teal-400/25',
+          'bg-gradient-to-br from-[#06242a]/70 via-[#04181d]/65 to-[#031216]/70',
+          'shadow-[0_18px_36px_-14px_rgba(2,10,14,0.65)]',
           'transition-transform duration-300 ease-out group-hover:translate-y-4 group-hover:scale-[0.98]'
         )}
       />
@@ -125,59 +125,58 @@ const CoreFeaturePlane = memo(function CoreFeaturePlane({
         style={enable3D ? { transformStyle: 'preserve-3d' } : undefined}
         className={cn(
           'relative h-full flex flex-col overflow-hidden rounded-2xl border p-6 lg:p-7',
-          'bg-surface/90 dark:bg-surface/85 backdrop-blur-md',
-          'border-border/80 dark:border-white/15',
-          'shadow-[0_4px_14px_-2px_rgba(15,23,42,0.08),0_18px_38px_-12px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.65)]',
-          'dark:shadow-[0_8px_20px_-4px_rgba(0,0,0,0.45),0_22px_42px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.1)]',
+          'bg-[#061c22]/74 backdrop-blur-md',
+          'border-teal-400/25',
+          'shadow-[0_8px_22px_-4px_rgba(2,10,14,0.45),0_22px_44px_-12px_rgba(2,10,14,0.58),inset_0_1px_0_rgba(94,234,212,0.18)]',
           'transition-[transform,border-color,box-shadow,background-color] duration-300 ease-out',
-          'hover:-translate-y-2.5 hover:border-primary/55 hover:bg-surface-elevated/95 hover:shadow-[0_24px_48px_-14px_hsl(var(--primary)/0.25),inset_0_1px_0_rgba(255,255,255,0.75)]'
+          'hover:-translate-y-2.5 hover:border-teal-300/50 hover:bg-[#07232a]/84 hover:shadow-[0_24px_48px_-14px_rgba(20,184,166,0.32),inset_0_1px_0_rgba(94,234,212,0.28)]'
         )}
       >
         {/* Top architectural luminous edge */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary/55 to-transparent opacity-70 transition-opacity duration-300 group-hover:opacity-100"
+          className="pointer-events-none absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-teal-300/65 to-transparent opacity-75 transition-opacity duration-300 group-hover:opacity-100"
         />
 
         {/* Subtle diagonal glass sheen on hover */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/[0.08] via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-teal-400/[0.12] via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100"
         />
 
         {/* Subtle architectural corner ticks */}
-        <div aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 w-2 h-2 border-t border-l border-primary/30" />
-        <div aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 w-2 h-2 border-t border-r border-primary/30" />
+        <div aria-hidden="true" className="pointer-events-none absolute top-2.5 left-2.5 w-2 h-2 border-t border-l border-teal-300/35" />
+        <div aria-hidden="true" className="pointer-events-none absolute top-2.5 right-2.5 w-2 h-2 border-t border-r border-teal-300/35" />
 
         {/* Plane Header: Elevated Icon Pedestal + Layer Index */}
         <div
           style={enable3D ? { transform: 'translateZ(18px)' } : undefined}
           className="relative z-10 flex items-start justify-between gap-3 mb-5"
         >
-          <div className="w-12 h-12 rounded-xl bg-primary/12 border border-primary/25 shadow-xs flex items-center justify-center text-primary transition-transform duration-300 ease-out group-hover:scale-110 group-hover:bg-primary/18 group-hover:border-primary/45">
+          <div className="w-12 h-12 rounded-xl bg-teal-400/15 border border-teal-300/30 shadow-xs flex items-center justify-center text-teal-200 transition-transform duration-300 ease-out group-hover:scale-110 group-hover:bg-teal-400/22 group-hover:border-teal-300/50">
             <Icon className="w-6 h-6 transition-transform duration-300 group-hover:scale-105" />
           </div>
-          <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-primary px-2.5 py-1 rounded-md bg-primary/10 border border-primary/25 shadow-2xs transition-colors duration-300 group-hover:bg-primary/15 group-hover:border-primary/40">
+          <span className="text-[10px] font-mono font-semibold uppercase tracking-widest text-teal-200 px-2.5 py-1 rounded-md bg-teal-400/12 border border-teal-300/25 shadow-2xs transition-colors duration-300 group-hover:bg-teal-400/18 group-hover:border-teal-300/45">
             {category.layerTag}
           </span>
         </div>
 
         {/* Title & Description */}
-        <h3 className="relative z-10 text-xl font-bold text-foreground mb-2.5 tracking-tight">
+        <h3 className="relative z-10 text-xl font-bold text-slate-50 mb-2.5 tracking-tight">
           {category.title}
         </h3>
-        <p className="relative z-10 text-sm text-muted-foreground leading-relaxed mb-6 flex-1">
+        <p className="relative z-10 text-sm text-slate-200/85 leading-relaxed mb-6 flex-1">
           {category.description}
         </p>
 
         {/* Recessed Capability Tray */}
-        <ul className="relative z-10 space-y-2.5 rounded-xl bg-background/55 dark:bg-background/35 border border-border/60 p-3.5 transition-colors duration-300 group-hover:border-primary/25">
+        <ul className="relative z-10 space-y-2.5 rounded-xl bg-[#041216]/60 border border-teal-400/20 p-3.5 transition-colors duration-300 group-hover:border-teal-300/35">
           {category.features.map((feature) => (
             <li
               key={feature}
-              className="flex items-start space-x-2.5 text-sm text-foreground font-medium"
+              className="flex items-start space-x-2.5 text-sm text-slate-100 font-medium"
             >
-              <CheckCircle2 className="w-4 h-4 text-primary/85 shrink-0 mt-0.5 transition-transform duration-200 group-hover:text-primary group-hover:scale-110" />
+              <CheckCircle2 className="w-4 h-4 text-teal-300/90 shrink-0 mt-0.5 transition-transform duration-200 group-hover:text-teal-200 group-hover:scale-110" />
               <span>{feature}</span>
             </li>
           ))}
@@ -210,6 +209,7 @@ export function CoreFeatures() {
               title="The Complete RAG Infrastructure."
               subtitle="Everything you need to build, deploy, and scale highly reliable AI applications in one unified platform."
               className="mb-10 lg:mb-12"
+              subtitleClassName="text-slate-100 dark:text-slate-100 drop-shadow-[0_2px_8px_rgba(2,10,14,0.85)]"
             />
           </FadeUp>
         </motion.div>

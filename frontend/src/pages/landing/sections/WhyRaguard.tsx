@@ -259,11 +259,11 @@ const ComparisonRowPair = memo(function ComparisonRowPair({
               <span className="font-semibold text-xs sm:text-sm text-foreground tracking-tight">
                 {row.traditional.title}
               </span>
-              <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-wider shrink-0">
+              <span className="text-[10px] font-mono font-medium text-slate-600 dark:text-slate-300 uppercase tracking-wider shrink-0">
                 {row.category}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-muted-foreground mt-1 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-200/90 mt-1 leading-relaxed">
               {row.traditional.description}
             </p>
           </div>
@@ -326,7 +326,7 @@ const ComparisonRowPair = memo(function ComparisonRowPair({
                 {row.raguard.highlight}
               </span>
             </div>
-            <p className="text-[11px] sm:text-xs text-muted-foreground mt-1 leading-relaxed">
+            <p className="text-[11px] sm:text-xs text-slate-700 dark:text-slate-200/90 mt-1 leading-relaxed">
               {row.raguard.description}
             </p>
           </div>
@@ -368,7 +368,7 @@ export function WhyRaguard() {
     <section
       ref={sectionRef}
       aria-label="Why Veritas RAG"
-      className="py-20 sm:py-24 border-t border-border/80 relative z-10 overflow-hidden bg-transparent"
+      className="min-h-[110svh] md:min-h-[120svh] flex flex-col justify-center pt-12 pb-32 sm:pt-16 sm:pb-36 lg:pt-20 lg:pb-44 border-t border-border/80 relative z-10 overflow-hidden bg-transparent"
     >
       <div className="container mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 max-w-[1400px] relative z-10">
         <style>{`
@@ -385,14 +385,16 @@ export function WhyRaguard() {
         `}</style>
         <FadeUp yOffset={16} duration={0.45}>
           <div className="text-center mb-10 sm:mb-12">
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-2xs font-mono font-semibold uppercase tracking-wider text-primary bg-primary/10 border border-primary/20 mb-3 shadow-xs">
-              <Sparkles className="w-3 h-3 text-primary" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-2xs font-mono font-semibold uppercase tracking-wider text-teal-200 bg-[#041016]/55 border border-teal-400/35 backdrop-blur-sm mb-3 shadow-[0_2px_10px_rgba(2,10,14,0.45)]">
+              <Sparkles className="w-3 h-3 text-teal-300" />
               <span>The Reliability Advantage</span>
             </div>
             <SectionHeading
               title="Why Veritas RAG?"
               subtitle="Differentiate your infrastructure with enterprise-grade reliability."
               className="mb-0"
+              titleClassName="text-slate-50 drop-shadow-[0_2px_10px_rgba(2,10,14,0.75)]"
+              subtitleClassName="text-slate-200/95 drop-shadow-[0_1px_6px_rgba(2,10,14,0.8)]"
             />
           </div>
         </FadeUp>
@@ -441,10 +443,10 @@ export function WhyRaguard() {
                   <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />
                   <span>Legacy Architecture</span>
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-foreground mt-2 tracking-tight">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 mt-2 tracking-tight">
                   Traditional RAG
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                <p className="text-xs text-slate-700 dark:text-slate-200/90 mt-1 leading-relaxed">
                   First-generation vector retrieval pipelines built on single-pass inference and unconstrained generation.
                 </p>
               </motion.div>
@@ -477,17 +479,17 @@ export function WhyRaguard() {
                   </span>
                   <span>Enterprise Reliability Standard</span>
                 </div>
-                <h3 className="text-lg sm:text-xl font-bold text-foreground mt-2 tracking-tight">
+                <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-50 mt-2 tracking-tight">
                   Veritas RAG
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                <p className="text-xs text-slate-700 dark:text-slate-200/90 mt-1 leading-relaxed">
                   Self-correcting, verifiable knowledge platform designed for mission-critical enterprise workloads.
                 </p>
               </motion.div>
             </div>
 
             {/* Progressive 6-Row Synchronized Paired Comparison */}
-            <div className="space-y-3">
+            <div className="flex flex-col gap-4 sm:gap-5">
               {COMPARISON_DATA.map((row, index) => (
                 <ComparisonRowPair
                   key={row.id}
@@ -508,7 +510,7 @@ export function WhyRaguard() {
                 style={enable3D ? { x: tradFooterX } : undefined}
                 className="rounded-xl border border-amber-900/15 dark:border-amber-500/15 bg-[#faf7f2] dark:bg-[#191815] px-4 py-2.5 text-center"
               >
-                <span className="text-2xs font-mono text-muted-foreground uppercase tracking-wider">
+                <span className="text-2xs font-mono font-medium text-slate-700 dark:text-slate-200/90 uppercase tracking-wider">
                   Baseline Vector Ingestion Standard
                 </span>
               </motion.div>
@@ -521,7 +523,7 @@ export function WhyRaguard() {
                   <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                   Self-Correcting Architecture
                 </span>
-                <span className="text-2xs font-mono text-muted-foreground">
+                <span className="text-2xs font-mono font-medium text-slate-700 dark:text-slate-200/90">
                   100% Provenance & Attribution
                 </span>
               </motion.div>

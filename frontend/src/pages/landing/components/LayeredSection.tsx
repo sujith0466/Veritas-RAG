@@ -167,9 +167,9 @@ interface LayeredSectionProps {
 }
 
 const LAYER_SPRING_CONFIG = {
-  stiffness: 240,
-  damping: 30,
-  mass: 0.35,
+  stiffness: 185,
+  damping: 28,
+  mass: 0.42,
   restDelta: 0.001,
 }
 
@@ -188,7 +188,8 @@ function LayeredIncomingEffects({
 
   const edgeShadowOpacity = useTransform(smoothProgress, [0, 0.25, 0.7, 1], [0.15, 0.65, 0.92, 1])
   const sheenOpacity = useTransform(smoothProgress, [0, 0.5, 1], [0, 0.7, 0.25])
-  const layerY = useTransform(smoothProgress, [0, 1], [12, 0])
+  const layerY = useTransform(smoothProgress, [0, 1], [18, 0])
+  const layerScale = useTransform(smoothProgress, [0, 1], [0.992, 1])
 
   return (
     <>
@@ -202,7 +203,7 @@ function LayeredIncomingEffects({
         style={{ opacity: sheenOpacity }}
         className="pointer-events-none absolute top-0 inset-x-0 h-16 bg-gradient-to-b from-primary/[0.035] via-primary/[0.01] to-transparent"
       />
-      <motion.div style={{ y: layerY }}>
+      <motion.div style={{ y: layerY, scale: layerScale, transformOrigin: 'top center' }}>
         {children}
       </motion.div>
     </>
@@ -224,14 +225,17 @@ function LayeredOutgoingEffects({
   })
   const smoothProgress = useSpring(scrollYProgress, LAYER_SPRING_CONFIG)
 
-  const exitOpacity = useTransform(smoothProgress, [0, 1], [1, 0.96])
-  const scrimOpacity = useTransform(smoothProgress, [0, 1], [0, isTransparentSurface ? 0.04 : 0.06])
+  const exitOpacity = useTransform(smoothProgress, [0, 1], [1, 0.94])
+  const exitScale = useTransform(smoothProgress, [0, 1], [1, 0.988])
+  const scrimOpacity = useTransform(smoothProgress, [0, 1], [0, isTransparentSurface ? 0.05 : 0.08])
 
   return (
     <div className="relative w-full">
       <motion.div
         style={{
           opacity: exitOpacity,
+          scale: exitScale,
+          transformOrigin: 'center bottom',
         }}
       >
         {children}
@@ -285,9 +289,9 @@ export function LayeredSection({
   const { scrollY } = useScroll()
   const rawLayerProgress = useTransform(scrollY, layerScrollRange, [0, 1], { clamp: true })
   const smoothLayerProgress = useSpring(rawLayerProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
+    stiffness: 175,
+    damping: 28,
+    mass: 0.45,
     restDelta: 0.001,
   })
 

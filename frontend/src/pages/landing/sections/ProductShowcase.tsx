@@ -460,6 +460,8 @@ export function ProductShowcase() {
               title="Designed for Enterprise Scale."
               subtitle="Explore the intuitive tools that give your team complete control over your AI knowledge infrastructure."
               className="mb-16"
+              titleClassName="text-slate-50 drop-shadow-[0_2px_10px_rgba(2,10,14,0.75)]"
+              subtitleClassName="text-slate-200/95 drop-shadow-[0_1px_6px_rgba(2,10,14,0.8)]"
             />
           </FadeUp>
 
@@ -493,7 +495,9 @@ export function ProductShowcase() {
                     }}
                     className={cn(
                       "relative px-4 py-2 rounded-full text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary flex items-center space-x-2 z-10",
-                      isActive ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                      isActive
+                        ? "text-primary-foreground"
+                        : "text-slate-200/90 hover:text-white bg-[#041016]/40 hover:bg-[#041016]/60 border border-white/10 backdrop-blur-sm"
                     )}
                     aria-selected={isActive}
                     aria-controls={`showcase-panel-${tab.id}`}
