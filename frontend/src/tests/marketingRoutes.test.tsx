@@ -23,8 +23,14 @@ vi.mock('@/stores/authStore', () => ({
   useAuthStore: (selector: any) =>
     selector({
       status: 'ANONYMOUS',
+      user: null,
+      token: null,
       clearAuth: vi.fn(),
     }),
+  selectAuthStatus: (s: any) => s.status,
+  selectUser: (s: any) => s.user,
+  selectToken: (s: any) => s.token,
+  selectIsAuthenticated: (s: any) => s.status === 'AUTHENTICATED',
 }))
 
 describe('Marketing Navigation & Shell Verification', () => {

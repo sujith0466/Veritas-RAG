@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -18,13 +18,19 @@ interface LogoutConfirmDialogProps {
 export function LogoutConfirmDialog({ open, onOpenChange }: LogoutConfirmDialogProps) {
   const { logout } = useAuth()
   const [isLoading, setIsLoading] = useState(false)
+  const isSubmittingRef = useRef(false)
 
   const handleLogout = async () => {
+    if (isSubmittingRef.current) return
+    isSubmittingRef.current = true
     setIsLoading(true)
     try {
-      await logout()
       onOpenChange(false)
+      await logout()
+    } catch {
+      // Failure notification is dispatched by useAuth().logout()
     } finally {
+      isSubmittingRef.current = false
       setIsLoading(false)
     }
   }

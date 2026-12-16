@@ -3,7 +3,29 @@ import { apiClient } from './client'
 import { ApiError } from '@/types'
 import type { ErrorResponse, SuccessResponse } from '@/types'
 import { useAuthStore } from '@/stores/authStore'
+import { useNotificationStore } from '@/stores/notificationStore'
 import { authService } from '@/services/auth/authService'
+
+let lastSessionExpiredNotifyAt = 0
+const SESSION_EXPIRED_NOTIFY_COOLDOWN_MS = 5000
+
+function notifySessionExpiredOnce() {
+  const authState = useAuthStore.getState()
+  if (authState.status !== 'AUTHENTICATED') {
+    return
+  }
+  const now = Date.now()
+  if (now - lastSessionExpiredNotifyAt < SESSION_EXPIRED_NOTIFY_COOLDOWN_MS) {
+    return
+  }
+  lastSessionExpiredNotifyAt = now
+  useNotificationStore.getState().addNotification({
+    title: 'Session Expired',
+    message: 'Your session has expired. Please sign in again.',
+    type: 'warning',
+    duration: 6000,
+  })
+}
 
 export interface RetryableRequestConfig extends InternalAxiosRequestConfig {
   _requestStartTime?: number
@@ -149,6 +171,7 @@ apiClient.interceptors.response.use(
     const status = error.response ? error.response.status : 0
     if (status === 401) {
       if (originalRequest.url?.includes('/auth/refresh')) {
+        notifySessionExpiredOnce()
         useAuthStore.getState().clearAuth()
         const apiError = error.response?.data?.error
           ? new ApiError(
@@ -174,6 +197,7 @@ apiClient.interceptors.response.use(
             refreshError instanceof ApiError &&
             (refreshError.status === 401 || refreshError.status === 403)
           if (isAuthRejection) {
+            notifySessionExpiredOnce()
             useAuthStore.getState().clearAuth()
           }
           if (refreshError instanceof ApiError && !isAuthRejection) {

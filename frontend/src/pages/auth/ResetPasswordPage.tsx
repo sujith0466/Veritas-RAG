@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Lock, CheckCircle2, AlertCircle } from 'lucide-react'
 import { authService } from '@/services/auth/authService'
+import { useToast } from '@/hooks/useToast'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
 
 function validatePasswordComplexity(password: string): string | null {
@@ -28,6 +29,7 @@ export function ResetPasswordPage() {
     return null
   })
   const navigate = useNavigate()
+  const { toast } = useToast()
 
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -38,13 +40,18 @@ export function ResetPasswordPage() {
   useEffect(() => {
     if (!token) {
       setError('Invalid or missing reset token.')
+      toast({
+        title: 'Invalid Reset Link',
+        message: 'The password reset token is missing or invalid.',
+        type: 'error',
+      })
       return
     }
     // Scrub sensitive reset token from browser URL bar / history immediately after capture
     if (typeof window !== 'undefined' && (window.location.search || window.location.hash)) {
       window.history.replaceState(null, '', window.location.pathname)
     }
-  }, [token])
+  }, [token, toast])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -65,13 +72,23 @@ export function ResetPasswordPage() {
     try {
       await authService.resetPassword(token, password)
       setIsSuccess(true)
+      toast({
+        title: 'Password Reset Complete',
+        message: 'Your password has been updated. You can now sign in.',
+        type: 'success',
+      })
     } catch (err: any) {
-      setError(
+      const msg =
         err?.message ||
-          err?.response?.data?.error?.message ||
-          err?.response?.data?.message ||
-          'Failed to reset password. The link may have expired.'
-      )
+        err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        'Failed to reset password. The link may have expired.'
+      setError(msg)
+      toast({
+        title: 'Password Reset Failed',
+        message: msg,
+        type: 'error',
+      })
     } finally {
       setIsSubmitting(false)
     }

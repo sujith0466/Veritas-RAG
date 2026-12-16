@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/utils/cn'
+import { FadeUp } from '@/components/motion/FadeUp'
 
 interface FAQItem {
   id: string
@@ -79,7 +80,8 @@ export function FAQ() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
           {/* ─── Left Column: Title, Subtitle & Evidence Status Card ─── */}
           <div className="lg:col-span-5 flex flex-col justify-between h-full">
-            <div className="text-left">
+            <FadeUp yOffset={16} duration={0.48}>
+              <div className="text-left">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-border/80 shadow-xs mb-4 text-xs font-mono font-medium text-muted-foreground">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
                 <span>KNOWLEDGE BASE & ARCHITECTURE FAQ</span>
@@ -126,6 +128,7 @@ export function FAQ() {
                 </div>
               </div>
             </div>
+            </FadeUp>
           </div>
 
           {/* ─── Right Column: Interactive Knowledge Accordion ─── */}
@@ -135,8 +138,8 @@ export function FAQ() {
               const IconComponent = faq.icon
 
               return (
+                <FadeUp key={faq.id} delay={i * 0.05} yOffset={14} duration={0.44}>
                 <div
-                  key={faq.id}
                   className={cn(
                     'rounded-2xl transition-colors duration-200 relative select-none overflow-hidden border',
                     isOpen
@@ -239,6 +242,7 @@ export function FAQ() {
                       )}
                     </AnimatePresence>
                 </div>
+                </FadeUp>
               )
             })}
           </div>

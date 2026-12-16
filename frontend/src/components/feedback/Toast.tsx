@@ -84,7 +84,9 @@ interface DynamicIslandItemProps {
 }
 
 function DynamicIslandItem({ notification, onDismissComplete }: DynamicIslandItemProps) {
-  const [stage, setStage] = useState<'pill' | 'expanded' | 'collapsing'>('pill')
+  const [stage, setStage] = useState<'pill' | 'expanded' | 'collapsing'>(() =>
+    notification.hidePillLabel ? 'expanded' : 'pill'
+  )
   const [isSuppressed, setIsSuppressed] = useState(false)
   const [isStableReadable, setIsStableReadable] = useState(false)
 

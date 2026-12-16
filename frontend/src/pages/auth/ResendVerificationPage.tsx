@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { authService } from '@/services/auth/authService'
+import { useToast } from '@/hooks/useToast'
 import { Mail, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { Button, Input, Label } from '@/components/common'
@@ -19,6 +20,7 @@ export function ResendVerificationPage() {
   
   const [isLoading, setIsLoading] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
+  const { toast } = useToast()
 
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -32,10 +34,20 @@ export function ResendVerificationPage() {
     try {
       await authService.resendVerification(data.email)
       setIsSuccess(true)
-    } catch (error) {
+      toast({
+        title: 'Verification Link Sent',
+        message: 'If an account exists with that email, a new verification link has been sent.',
+        type: 'info',
+      })
+    } catch {
       // For F2.2 we absorb errors mostly to prevent enumeration,
       // but if the API fails entirely we handle it gracefully here.
       setIsSuccess(true) // Treat as success for anti-enumeration
+      toast({
+        title: 'Request Submitted',
+        message: 'If an account exists with that email, a new verification link will be sent.',
+        type: 'info',
+      })
     } finally {
       setIsLoading(false)
     }

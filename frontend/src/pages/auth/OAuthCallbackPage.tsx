@@ -6,10 +6,12 @@ import { Button } from '@/components/common/Button'
 import { useAuthStore } from '@/stores/authStore'
 import { useWorkspaceStore } from '@/stores/workspaceStore'
 import { authService } from '@/services/auth/authService'
+import { useToast } from '@/hooks/useToast'
 
 export function OAuthCallbackPage(): React.JSX.Element {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const { toast } = useToast()
   const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const isProcessing = useRef(false)
@@ -19,13 +21,18 @@ export function OAuthCallbackPage(): React.JSX.Element {
     const errorParam = searchParams.get('error')
     if (errorParam) {
       setStatus('error')
+      let msg = 'Google authentication failed. Please check your credentials and try again.'
       if (errorParam === 'access_denied') {
-        setErrorMessage('Google Sign-In was cancelled. Please try again.')
+        msg = 'Google Sign-In was cancelled. Please try again.'
       } else if (errorParam === 'account_disabled') {
-        setErrorMessage('Your account is currently disabled. Please contact support.')
-      } else {
-        setErrorMessage('Google authentication failed. Please check your credentials and try again.')
+        msg = 'Your account is currently disabled. Please contact support.'
       }
+      setErrorMessage(msg)
+      toast({
+        title: 'Google Sign-In Failed',
+        message: msg,
+        type: 'error',
+      })
       return
     }
 
@@ -50,8 +57,14 @@ export function OAuthCallbackPage(): React.JSX.Element {
       try {
         accessToken = await authService.refresh()
       } catch {
+        const msg = 'No authentication token received from identity provider.'
         setStatus('error')
-        setErrorMessage('No authentication token received from identity provider.')
+        setErrorMessage(msg)
+        toast({
+          title: 'Google Sign-In Failed',
+          message: msg,
+          type: 'error',
+        })
         return
       }
     }
@@ -74,6 +87,12 @@ export function OAuthCallbackPage(): React.JSX.Element {
       useAuthStore.getState().setAuth(userContext, accessToken)
 
       setStatus('success')
+      toast({
+        title: 'Signed In with Google',
+        message: 'Your workspace session is ready.',
+        type: 'success',
+        duration: 4000,
+      })
 
       // Purge client join_intent cache now that backend has processed it
       try {
@@ -93,12 +112,17 @@ export function OAuthCallbackPage(): React.JSX.Element {
       }, 500)
     } catch (err) {
       useAuthStore.getState().clearAuth()
-      setStatus('error')
-      setErrorMessage(
+      const msg =
         err instanceof Error ? err.message : 'Failed to synchronize workspace profile. Please try again.'
-      )
+      setStatus('error')
+      setErrorMessage(msg)
+      toast({
+        title: 'Google Sign-In Failed',
+        message: msg,
+        type: 'error',
+      })
     }
-  }, [navigate, searchParams])
+  }, [navigate, searchParams, toast])
 
   useEffect(() => {
     // Prevent double-execution in React 18 StrictMode mount/unmount cycle

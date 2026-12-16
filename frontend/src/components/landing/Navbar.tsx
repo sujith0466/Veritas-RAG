@@ -6,6 +6,7 @@ import { cn } from '@/utils/cn'
 import { Button } from '@/components/common/Button'
 import { MagneticButton } from '@/components/motion/MagneticButton'
 import { useAuthStore } from '@/stores/authStore'
+import { useAuth } from '@/hooks/useAuth'
 import { UserMenu } from '@/components/navigation/UserMenu'
 import { storage, STORAGE_KEYS } from '@/utils/storage'
 import { getLayeredAnchorTop } from '@/pages/landing/components/LayeredSection'
@@ -42,7 +43,7 @@ export function Navbar() {
   const status = useAuthStore((s) => s.status)
   const isAuthenticated = status === 'AUTHENTICATED'
   const isResolvingAuth = status === 'LOADING'
-  const logout = useAuthStore((s) => s.clearAuth)
+  const { logout } = useAuth()
 
   const navigate = useNavigate()
   const location = useLocation()

@@ -289,9 +289,9 @@ export function LayeredSection({
   const { scrollY } = useScroll()
   const rawLayerProgress = useTransform(scrollY, layerScrollRange, [0, 1], { clamp: true })
   const smoothLayerProgress = useSpring(rawLayerProgress, {
-    stiffness: 175,
-    damping: 28,
-    mass: 0.45,
+    stiffness: 220,
+    damping: 30,
+    mass: 0.32,
     restDelta: 0.001,
   })
 

@@ -66,7 +66,7 @@ describe('Landing Page Cinematic Navbar', () => {
     const capsule = screen.getByTestId('navbar-crystal-capsule')
     expect(capsule).toBeInTheDocument()
     expect(capsule.className).toContain('rounded-full')
-    expect(capsule.className).toContain('backdrop-blur-xl')
+    expect(capsule.className).toContain('bg-transparent')
     expect(screen.getByTestId('navbar-profile-zone')).toBeInTheDocument()
 
     expect(screen.getByRole('link', { name: 'Platform' })).toBeInTheDocument()

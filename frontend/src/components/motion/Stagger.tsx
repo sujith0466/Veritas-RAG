@@ -1,4 +1,5 @@
 import { motion, useReducedMotion, Variants } from 'framer-motion'
+import { useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 import { cn } from '@/utils/cn'
 import { Children, isValidElement, useMemo } from 'react'
 
@@ -26,6 +27,7 @@ export function Stagger({
   initialDelay = 0
 }: StaggerProps) {
   const shouldReduceMotion = useReducedMotion()
+  const isFastScrolling = useScrollVelocity()
   const skipMotion = Boolean(shouldReduceMotion)
 
   const containerVariants: Variants = useMemo(
@@ -34,12 +36,12 @@ export function Stagger({
       show: {
         opacity: 1,
         transition: {
-          staggerChildren: skipMotion ? 0 : staggerDelay,
-          delayChildren: skipMotion ? 0 : initialDelay,
+          staggerChildren: skipMotion ? 0 : isFastScrolling ? 0.02 : staggerDelay,
+          delayChildren: skipMotion || isFastScrolling ? 0 : initialDelay,
         },
       },
     }),
-    [skipMotion, staggerDelay, initialDelay]
+    [skipMotion, isFastScrolling, staggerDelay, initialDelay]
   )
 
   // Ensure children are wrapped in motion components if they aren't already
@@ -49,7 +51,7 @@ export function Stagger({
       variants={containerVariants}
       initial={skipMotion ? "show" : "hidden"}
       whileInView="show"
-      viewport={{ once: true, margin: "-50px" }}
+      viewport={{ once: true, amount: 0.05 }}
       className={cn(className)}
     >
       {Children.map(children, child => {

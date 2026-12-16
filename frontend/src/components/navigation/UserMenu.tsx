@@ -12,9 +12,14 @@ export function UserMenu() {
   const [imageFailed, setImageFailed] = useState(false)
   const [imageLoaded, setImageLoaded] = useState(false)
 
-  const handleLogout = () => {
-    logout()
-    navigate('/')
+  const handleLogout = async () => {
+    // Navigate to public landing page before clearAuth() triggers ProtectedRoute redirect to /auth/login
+    navigate('/', { replace: true })
+    try {
+      await logout()
+    } catch {
+      // Error notification is dispatched by useAuth().logout()
+    }
   }
 
   const avatarUrl = getAssetUrl(user?.avatar_url)

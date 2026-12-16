@@ -77,7 +77,7 @@ describe('Seven-Section 3D Cinematic Background Integration', () => {
     const bg = container.querySelector('[data-section-bg="why"]')
     expect(bg).toBeInTheDocument()
     expect(bg).toHaveAttribute('aria-hidden', 'true')
-    const facilityImg = container.querySelector('img[src="/why-two-knowledge-worlds.jpg"]')
+    const facilityImg = container.querySelector('img[src="/images/landing/why-fragmented-to-verified.webp"]')
     expect(facilityImg).toBeInTheDocument()
   })
 })

@@ -98,6 +98,12 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
     setIsLoading(true)
     try {
       await login(data)
+      toast({
+        title: 'Logged in successfully.',
+        type: 'success',
+        duration: 4000,
+        hidePillLabel: true,
+      })
       onSuccess()
     } catch (error: unknown) {
       if (onError) onError()
@@ -226,6 +232,12 @@ export function IdentityRegisterForm({ onSuccess, onFocusChange, onError }: Base
         password: data.password,
         confirmPassword: data.confirmPassword,
         fullName: data.fullName,
+      })
+      toast({
+        title: 'Account Created',
+        message: 'Check your email to verify your account before signing in.',
+        type: 'success',
+        duration: 5000,
       })
       onSuccess()
     } catch (error: unknown) {
@@ -395,6 +407,12 @@ export function AdminRegisterForm({ onSuccess, onFocusChange, onError }: BaseFor
         role: 'admin',
         organizationName: data.companyName,
       })
+      toast({
+        title: 'Workspace Account Created',
+        message: 'Check your email to verify your account and activate your workspace.',
+        type: 'success',
+        duration: 5000,
+      })
       onSuccess()
     } catch (error: unknown) {
       if (onError) onError()
@@ -519,6 +537,12 @@ export function UserRegisterForm({ onSuccess, onFocusChange, onError }: BaseForm
       await registerAuth({
         ...data,
         role: 'member',
+      })
+      toast({
+        title: 'Account Created',
+        message: 'Check your email to verify your account and join the workspace.',
+        type: 'success',
+        duration: 5000,
       })
       onSuccess()
     } catch (error: unknown) {

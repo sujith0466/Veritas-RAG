@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { authService } from '@/services/auth/authService'
+import { useToast } from '@/hooks/useToast'
 import { CheckCircle2, XCircle, Loader2, ArrowRight, Mail } from 'lucide-react'
 import { motion } from 'framer-motion'
 
@@ -13,34 +14,60 @@ export function VerifyPage() {
   
   const [status, setStatus] = useState<VerificationState>('loading')
   const initialized = useRef(false)
+  const { toast } = useToast()
 
   useEffect(() => {
-    if (!email || !token) {
-      setStatus('invalid')
-      return
-    }
-
     if (initialized.current) return
     initialized.current = true
+
+    if (!email || !token) {
+      setStatus('invalid')
+      toast({
+        title: 'Invalid Verification Link',
+        message: 'The verification link is missing required parameters.',
+        type: 'error',
+      })
+      return
+    }
 
     const verify = async () => {
       try {
         await authService.verifyEmail(email, token)
         setStatus('success')
+        toast({
+          title: 'Email Verified',
+          message: 'Your email address has been verified. You can now sign in.',
+          type: 'success',
+        })
       } catch (error: any) {
         const msg = error?.response?.data?.message || error?.message || ""
         if (msg.toLowerCase().includes('expired')) {
           setStatus('expired')
+          toast({
+            title: 'Verification Link Expired',
+            message: 'This verification link has expired. Please request a new one.',
+            type: 'warning',
+          })
         } else if (msg.toLowerCase().includes('invalid')) {
           setStatus('invalid')
+          toast({
+            title: 'Verification Failed',
+            message: 'The verification link is invalid or has already been used.',
+            type: 'error',
+          })
         } else {
           setStatus('error')
+          toast({
+            title: 'Verification Failed',
+            message: 'Unable to verify your email address. Please try again.',
+            type: 'error',
+          })
         }
       }
     }
 
     verify()
-  }, [email, token])
+  }, [email, token, toast])
 
   const renderContent = () => {
     switch (status) {

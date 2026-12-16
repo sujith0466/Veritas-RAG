@@ -33,9 +33,9 @@ interface SectionCinematicBackgroundProps {
 }
 
 const BG_SPRING_CONFIG = {
-  stiffness: 120,
-  damping: 26,
-  mass: 0.55,
+  stiffness: 190,
+  damping: 28,
+  mass: 0.35,
   restDelta: 0.001,
 }
 

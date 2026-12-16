@@ -15,6 +15,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion'
 
 import { authService } from '@/services/auth/authService'
+import { useToast } from '@/hooks/useToast'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
 import { Button, Input, Label } from '@/components/common'
 
@@ -26,6 +27,7 @@ function maskEmail(email: string): string {
 }
 
 export function ForgotPasswordPage() {
+  const { toast } = useToast()
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1)
   const [email, setEmail] = useState('')
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', ''])
@@ -63,8 +65,19 @@ export function ForgotPasswordPage() {
       setResendCooldown(60)
       setOtpDigits(['', '', '', '', '', ''])
       setStep(2)
+      toast({
+        title: 'Recovery Code Sent',
+        message: 'If an account matches that email, a 6-digit code has been sent.',
+        type: 'success',
+      })
     } catch (err: any) {
-      setError(err?.message || 'Failed to dispatch verification code. Please try again.')
+      const msg = err?.message || 'Failed to dispatch verification code. Please try again.'
+      setError(msg)
+      toast({
+        title: 'Recovery Request Failed',
+        message: msg,
+        type: 'error',
+      })
     } finally {
       setIsSubmitting(false)
     }
@@ -137,8 +150,19 @@ export function ForgotPasswordPage() {
       const result = await authService.verifyRecoveryCode(email.trim(), otp)
       setResetToken(result.reset_token)
       setStep(3)
+      toast({
+        title: 'Code Verified',
+        message: 'Verification succeeded. You can now set a new password.',
+        type: 'success',
+      })
     } catch (err: any) {
-      setError(err?.message || 'Invalid or expired verification code.')
+      const msg = err?.message || 'Invalid or expired verification code.'
+      setError(msg)
+      toast({
+        title: 'Verification Failed',
+        message: msg,
+        type: 'error',
+      })
     } finally {
       setIsSubmitting(false)
     }
@@ -154,8 +178,19 @@ export function ForgotPasswordPage() {
       setResendCooldown(60)
       setOtpDigits(['', '', '', '', '', ''])
       otpInputRefs.current[0]?.focus()
+      toast({
+        title: 'Recovery Code Resent',
+        message: 'A new 6-digit verification code has been dispatched.',
+        type: 'success',
+      })
     } catch (err: any) {
-      setError(err?.message || 'Failed to resend verification code.')
+      const msg = err?.message || 'Failed to resend verification code.'
+      setError(msg)
+      toast({
+        title: 'Resend Failed',
+        message: msg,
+        type: 'error',
+      })
     } finally {
       setIsSubmitting(false)
     }
@@ -179,8 +214,19 @@ export function ForgotPasswordPage() {
     try {
       await authService.completePasswordReset(email.trim(), resetToken, newPassword)
       setStep(4)
+      toast({
+        title: 'Password Reset Complete',
+        message: 'Your password has been updated. You can now sign in.',
+        type: 'success',
+      })
     } catch (err: any) {
-      setError(err?.message || 'Failed to reset password. The reset link may have expired.')
+      const msg = err?.message || 'Failed to reset password. The reset link may have expired.'
+      setError(msg)
+      toast({
+        title: 'Password Reset Failed',
+        message: msg,
+        type: 'error',
+      })
     } finally {
       setIsSubmitting(false)
     }

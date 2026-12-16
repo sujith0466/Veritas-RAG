@@ -1,5 +1,6 @@
 import { useAuthStore, selectUser, selectToken, selectAuthStatus, selectIsAuthenticated } from '@/stores/authStore'
 import { useWorkspaceStore } from '@/stores/workspaceStore'
+import { useNotificationStore } from '@/stores/notificationStore'
 import { authService } from '@/services/auth/authService'
 import type { LoginFormData, RegisterFormData } from '@/utils/validators'
 
@@ -39,9 +40,24 @@ export function useAuth() {
   }
 
   const logout = async () => {
-    await authService.logout()
-    useAuthStore.getState().clearAuth()
-    useWorkspaceStore.getState().resetWorkspaceResolution()
+    try {
+      await authService.logout()
+      useAuthStore.getState().clearAuth()
+      useWorkspaceStore.getState().resetWorkspaceResolution()
+      useNotificationStore.getState().addNotification({
+        title: 'You have been securely signed out.',
+        type: 'success',
+        duration: 4000,
+        hidePillLabel: true,
+      })
+    } catch (error) {
+      useNotificationStore.getState().addNotification({
+        title: 'Sign Out Failed',
+        message: (error as Error)?.message || 'Unable to complete sign out. Please try again.',
+        type: 'error',
+      })
+      throw error
+    }
   }
 
   return {

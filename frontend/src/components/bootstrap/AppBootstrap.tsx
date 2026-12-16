@@ -215,7 +215,7 @@ export function AppBootstrap() {
       {!allReady && (
         <motion.aside
           key="bootstrap-screen"
-          initial={{ opacity: 0 }}
+          initial={{ opacity: 1 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{
@@ -227,7 +227,7 @@ export function AppBootstrap() {
           aria-label="Enterprise Infrastructure Readiness Status"
         >
           <motion.div
-            initial={{ opacity: 0, scale: shouldReduceMotion ? 1 : 0.96, y: shouldReduceMotion ? 0 : 8 }}
+            initial={{ opacity: 1, scale: shouldReduceMotion ? 1 : 0.985, y: 0 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: shouldReduceMotion ? 1 : 0.96, y: shouldReduceMotion ? 0 : -6 }}
             transition={{
@@ -254,9 +254,9 @@ export function AppBootstrap() {
               {/* Supporting line */}
               <motion.p
                 key={activeStepText}
-                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 2 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: shouldReduceMotion ? 0.05 : 0.15 }}
+                initial={shouldReduceMotion ? false : { y: 2 }}
+                animate={{ y: 0 }}
+                transition={{ duration: shouldReduceMotion ? 0.05 : 0.1 }}
                 className="text-xs font-medium text-muted-foreground mb-4 h-4 truncate w-full"
               >
                 {activeStepText}
@@ -273,9 +273,9 @@ export function AppBootstrap() {
                       <div className="w-4 h-4 flex-shrink-0 flex items-center justify-center">
                         {isComplete ? (
                           <motion.div
-                            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.7 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ duration: shouldReduceMotion ? 0.05 : 0.15, ease: [0.16, 1, 0.3, 1] }}
+                            initial={shouldReduceMotion ? false : { scale: 0.8 }}
+                            animate={{ scale: 1 }}
+                            transition={{ duration: shouldReduceMotion ? 0.05 : 0.1, ease: [0.16, 1, 0.3, 1] }}
                             className="w-3.5 h-3.5 rounded-full bg-primary/10 flex items-center justify-center"
                           >
                             <Check className="w-2.5 h-2.5 text-primary" strokeWidth={2.5} />

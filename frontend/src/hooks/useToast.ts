@@ -11,13 +11,15 @@ export function useToast() {
       message,
       type = 'info',
       duration = 5000,
+      hidePillLabel,
     }: {
       title: string
       message?: string
       type?: 'success' | 'error' | 'warning' | 'info'
       duration?: number
+      hidePillLabel?: boolean
     }) => {
-      return addNotification({ title, message, type, duration })
+      return addNotification({ title, message, type, duration, hidePillLabel })
     },
     [addNotification],
   )

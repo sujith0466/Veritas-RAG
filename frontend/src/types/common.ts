@@ -24,6 +24,7 @@ export interface NotificationItem {
   title: string
   message?: string
   duration?: number
+  hidePillLabel?: boolean
 }
 
 export interface NavItem {

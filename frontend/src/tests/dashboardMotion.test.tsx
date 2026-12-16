@@ -141,7 +141,7 @@ describe('Dashboard Motion & Restrained Visual Transitions', () => {
     expect(screen.getByText('1,420')).toBeInTheDocument()
     expect(screen.getByText('P95 Execution Latency')).toBeInTheDocument()
     expect(screen.getByText('1,250 ms')).toBeInTheDocument()
-    expect(screen.getByText('Self-Correction Rate')).toBeInTheDocument()
+    expect(screen.getByText('Retry-Assisted Success Rate')).toBeInTheDocument()
     expect(screen.getByText('8.5%')).toBeInTheDocument()
     expect(screen.getByText(/34 safety interventions triggered/)).toBeInTheDocument()
   })
