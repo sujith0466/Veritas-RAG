@@ -15,6 +15,7 @@ export function Scene02Why({ smoothProgress, enableMotion, isInView }: SceneMoti
   return (
     <>
       {/* 1. Approved Fragmented-to-Verified 3D Horizon Backdrop */}
+      <div className="absolute inset-0 bg-[#041016]" />
       <motion.div
         style={
           enableMotion
@@ -37,14 +38,14 @@ export function Scene02Why({ smoothProgress, enableMotion, isInView }: SceneMoti
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, hsl(var(--background) / 0.22) 0%, hsl(var(--background) / 0.07) 5%, transparent 12%, transparent 92%, hsl(var(--background) / 0.08) 96%, hsl(var(--background) / 0.24) 100%)',
+            'linear-gradient(to bottom, rgba(4, 16, 22, 0.45) 0%, rgba(4, 16, 22, 0.14) 6%, transparent 14%, transparent 88%, rgba(4, 16, 22, 0.16) 95%, rgba(4, 16, 22, 0.48) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 60% 24% at 50% 8%, hsl(var(--background) / 0.06) 0%, transparent 100%)',
+            'radial-gradient(ellipse 60% 24% at 50% 8%, rgba(4, 16, 22, 0.22) 0%, transparent 100%)',
         }}
       />
     </>

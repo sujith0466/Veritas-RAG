@@ -368,7 +368,7 @@ export function WhyRaguard() {
     <section
       ref={sectionRef}
       aria-label="Why Veritas RAG"
-      className="min-h-[110svh] md:min-h-[120svh] flex flex-col justify-center pt-12 pb-32 sm:pt-16 sm:pb-36 lg:pt-20 lg:pb-44 border-t border-border/80 relative z-10 overflow-hidden bg-transparent"
+      className="min-h-[110svh] md:min-h-[120svh] flex flex-col justify-center pt-12 pb-32 sm:pt-16 sm:pb-36 lg:pt-20 lg:pb-44 relative z-10 overflow-hidden bg-transparent"
     >
       <div className="container mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 max-w-[1400px] relative z-10">
         <style>{`

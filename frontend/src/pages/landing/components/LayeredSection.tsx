@@ -3,7 +3,7 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform, type Moti
 import { cn } from '@/utils/cn'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 
-export type LayeredSectionSurface = 'transparent' | 'background' | 'surface'
+export type LayeredSectionSurface = 'transparent' | 'background' | 'surface' | 'dark'
 
 interface LayeredStackContextValue {
   layoutVersion: number
@@ -162,6 +162,7 @@ interface LayeredSectionProps {
   index: number
   sectionId: string
   surface?: LayeredSectionSurface
+  background?: React.ReactNode
   className?: string
   children: React.ReactNode
 }
@@ -253,6 +254,7 @@ const SURFACE_CLASSES: Record<LayeredSectionSurface, string> = {
   transparent: 'bg-transparent',
   background: 'bg-background',
   surface: 'bg-surface',
+  dark: 'bg-[#041016]',
 }
 
 /**
@@ -272,6 +274,7 @@ export function LayeredSection({
   index,
   sectionId,
   surface = 'background',
+  background,
   className,
   children,
 }: LayeredSectionProps) {
@@ -408,10 +411,11 @@ export function LayeredSection({
       className={cn(
         'w-full',
         SURFACE_CLASSES[surface],
-        isOverlayLayer && enableLayeredScroll && 'border-t border-border/60',
+        isOverlayLayer && enableLayeredScroll && surface !== 'dark' && 'border-t border-border/60',
         className
       )}
     >
+      {background}
       {isOverlayLayer && enableLayeredScroll ? (
         <LayeredIncomingEffects targetRef={layerRef}>{contentWithExit}</LayeredIncomingEffects>
       ) : (

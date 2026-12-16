@@ -238,7 +238,7 @@ export function UseCases() {
       ref={sectionRef}
       id="enterprise-teams"
       aria-label="Built for Enterprise AI Teams"
-      className="py-28 md:py-36 bg-background relative overflow-hidden border-t border-border/70"
+      className="py-28 md:py-36 bg-background relative overflow-hidden"
     >
       {/* ─── Visible Enterprise Ecosystem SVG Motion (Cream-safe, GPU transform only) ─── */}
       <div
@@ -261,6 +261,14 @@ export function UseCases() {
           @keyframes ucNodePulse {
             0%, 100% { opacity: 0.45; transform: scale(1); }
             50% { opacity: 0.95; transform: scale(1.28); }
+          }
+          @keyframes ucSwayTilt {
+            0%, 100% { transform: translate3d(0, 0, 0) rotate(-3deg); }
+            50% { transform: translate3d(6px, -9px, 0) rotate(4deg); }
+          }
+          @keyframes ucOpacityBreath {
+            0%, 100% { opacity: 0.55; transform: translate3d(0, 0, 0); }
+            50% { opacity: 1; transform: translate3d(0, -8px, 0); }
           }
           @media (prefers-reduced-motion: reduce) {
             .uc-bg-anim { animation: none !important; }
@@ -645,6 +653,238 @@ export function UseCases() {
             strokeWidth="1.3"
           />
           <path d="M19 24.5 L22.5 28 L29.5 20.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+
+        {/* 18. Document & Data-Stack Symbol (Upper-Middle-Left, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden lg:block absolute top-6 left-[27%] w-9 h-9 text-teal-700/[0.22] dark:text-teal-400/[0.20]"
+          style={{
+            animation: 'ucFloatSlow 18s ease-in-out 0.7s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="11" y="8" width="22" height="26" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M16 15 H28 M16 20 H28 M16 25 H23" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+          <path d="M16 38 H35 V14" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+
+        {/* 19. Monitoring & Telemetry Waveform (Upper-Middle-Right, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden lg:block absolute top-8 right-[27%] w-10 h-10 text-cyan-700/[0.22] dark:text-cyan-400/[0.20]"
+          style={{
+            animation: 'ucDriftGentle 19s ease-in-out 1.6s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="7" y="10" width="34" height="26" rx="3" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M11 25 H17 L20.5 17 L25 30 L28.5 22 L32 25 H37" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M18 40 H30" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+
+        {/* 20. Pipeline & Orchestration DAG (Upper-Left Gap, Medium) */}
+        <svg
+          viewBox="0 0 56 56"
+          fill="none"
+          className="uc-bg-anim hidden md:block absolute top-20 left-[12%] w-11 h-11 text-emerald-700/[0.22] dark:text-emerald-400/[0.20]"
+          style={{
+            animation: 'ucSwayTilt 22s ease-in-out 0.9s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <circle cx="12" cy="28" r="4" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="28" cy="14" r="4" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="28" cy="42" r="4" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="44" cy="28" r="4" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M15.5 25 L24.5 17 M15.5 31 L24.5 39 M31.5 17 L40.5 25 M31.5 39 L40.5 31" stroke="currentColor" strokeWidth="1.2" />
+        </svg>
+
+        {/* 21. Workflow Automation Nodes (Upper-Right Gap, Medium) */}
+        <svg
+          viewBox="0 0 56 56"
+          fill="none"
+          className="uc-bg-anim hidden md:block absolute top-20 right-[12%] w-11 h-11 text-sky-700/[0.22] dark:text-sky-400/[0.20]"
+          style={{
+            animation: 'ucFloatSlow 20s ease-in-out 2.3s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="8" y="22" width="12" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <rect x="36" y="10" width="12" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <rect x="36" y="34" width="12" height="12" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M20 28 H28 V16 H36 M28 28 V40 H36" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+        </svg>
+
+        {/* 22. AI Intelligence Spark Core (Top-Left Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim absolute top-[18%] left-[2.5%] w-8 h-8 md:w-9 md:h-9 text-teal-700/[0.24] dark:text-teal-400/[0.22]"
+          style={{
+            animation: 'ucOpacityBreath 9s ease-in-out 0.4s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <path d="M24 8 L27.5 20.5 L40 24 L27.5 27.5 L24 40 L20.5 27.5 L8 24 L20.5 20.5 Z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+          <circle cx="24" cy="24" r="2.5" fill="currentColor" />
+        </svg>
+
+        {/* 23. Vector Knowledge Graph Constellation (Top-Right Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim absolute top-[18%] right-[2.5%] w-8 h-8 md:w-9 md:h-9 text-cyan-700/[0.24] dark:text-cyan-400/[0.22]"
+          style={{
+            animation: 'ucSwayTilt 21s ease-in-out 1.8s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <circle cx="14" cy="15" r="2.8" stroke="currentColor" strokeWidth="1.25" />
+          <circle cx="34" cy="13" r="2.8" stroke="currentColor" strokeWidth="1.25" />
+          <circle cx="24" cy="26" r="3.4" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="13" cy="35" r="2.6" stroke="currentColor" strokeWidth="1.25" />
+          <circle cx="35" cy="34" r="2.6" stroke="currentColor" strokeWidth="1.25" />
+          <path d="M16.5 17 L21.5 23 M31.5 15.5 L26.5 23 M15.5 33 L21.5 28.5 M32.5 32 L26.5 28.5" stroke="currentColor" strokeWidth="1.15" />
+        </svg>
+
+        {/* 24. Server Infrastructure Rack (Upper-Mid-Left Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden sm:block absolute top-[31%] left-[4%] w-10 h-10 text-slate-600/[0.22] dark:text-slate-400/[0.20]"
+          style={{
+            animation: 'ucDriftGentle 24s ease-in-out 2.6s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="10" y="10" width="28" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <rect x="10" y="27" width="28" height="11" rx="2.5" stroke="currentColor" strokeWidth="1.25" />
+          <circle cx="16" cy="15.5" r="1.5" fill="currentColor" />
+          <circle cx="16" cy="32.5" r="1.5" fill="currentColor" />
+          <path d="M23 15.5 H32 M23 32.5 H32" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+
+        {/* 25. Security Lock & Policy Node (Upper-Mid-Right Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden sm:block absolute top-[30%] right-[4%] w-10 h-10 text-teal-700/[0.22] dark:text-teal-400/[0.20]"
+          style={{
+            animation: 'ucFloatSlow 17.5s ease-in-out 0.8s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="13" y="21" width="22" height="17" rx="3" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M18 21 V16 A6 6 0 0 1 30 16 V21" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="24" cy="29.5" r="2" fill="currentColor" />
+        </svg>
+
+        {/* 26. Hexagonal Geometric Structure (Mid-Left Outer Margin, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden xl:block absolute top-[56%] left-[9%] w-9 h-9 text-sky-700/[0.22] dark:text-sky-400/[0.20]"
+          style={{
+            animation: 'ucSwayTilt 23s ease-in-out 3.4s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <polygon points="24,8 37,15.5 37,30.5 24,38 11,30.5 11,15.5" stroke="currentColor" strokeWidth="1.25" />
+          <polygon points="24,15 31,19 31,27 24,31 17,27 17,19" stroke="currentColor" strokeWidth="1.1" />
+        </svg>
+
+        {/* 27. Retrieval Reranker Funnel (Mid-Right Outer Margin, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden xl:block absolute top-[55%] right-[9%] w-9 h-9 text-emerald-700/[0.22] dark:text-emerald-400/[0.20]"
+          style={{
+            animation: 'ucDriftGentle 19s ease-in-out 2.1s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <path d="M10 12 H38 L27 25 V36 L21 39 V25 L10 12 Z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+        </svg>
+
+        {/* 28. Network Connection Diagram (Lower-Left Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden md:block absolute top-[77%] left-[2.5%] w-10 h-10 text-cyan-700/[0.22] dark:text-cyan-400/[0.20]"
+          style={{
+            animation: 'ucFloatSlow 21s ease-in-out 1.1s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <circle cx="24" cy="24" r="4" stroke="currentColor" strokeWidth="1.3" />
+          <circle cx="11" cy="14" r="2.5" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="37" cy="14" r="2.5" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="11" cy="34" r="2.5" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="37" cy="34" r="2.5" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M13 15.5 L20.8 21.5 M35 15.5 L27.2 21.5 M13 32.5 L20.8 26.5 M35 32.5 L27.2 26.5" stroke="currentColor" strokeWidth="1.15" />
+        </svg>
+
+        {/* 29. Telemetry SLA Gauge (Lower-Right Edge, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden md:block absolute top-[76%] right-[2.5%] w-10 h-10 text-slate-600/[0.22] dark:text-slate-400/[0.20]"
+          style={{
+            animation: 'ucOpacityBreath 10s ease-in-out 2.7s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <path d="M10 31 A14 14 0 1 1 38 31" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          <path d="M24 28 L31 19" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+          <circle cx="24" cy="28" r="2.4" fill="currentColor" />
+        </svg>
+
+        {/* 30. Data Ingestion Document Card (Lower-Left-Middle, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden lg:block absolute bottom-24 left-[15%] w-9 h-9 text-teal-700/[0.22] dark:text-teal-400/[0.20]"
+          style={{
+            animation: 'ucDriftGentle 18.5s ease-in-out 3.5s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <path d="M13 9 H29 L35 15 V39 H13 V9 Z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+          <path d="M29 9 V15 H35 M18 22 H30 M18 28 H27" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        </svg>
+
+        {/* 31. Hybrid Search Index Nodes (Lower-Right-Middle, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden lg:block absolute bottom-24 right-[15%] w-9 h-9 text-sky-700/[0.22] dark:text-sky-400/[0.20]"
+          style={{
+            animation: 'ucFloatSlow 22.5s ease-in-out 0.6s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <circle cx="21" cy="21" r="9" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M27.5 27.5 L37 37" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          <circle cx="21" cy="21" r="2.5" fill="currentColor" />
+        </svg>
+
+        {/* 32. Enterprise Governance Grid (Bottom-Center-Left, Small) */}
+        <svg
+          viewBox="0 0 48 48"
+          fill="none"
+          className="uc-bg-anim hidden xl:block absolute bottom-6 left-[37%] w-8 h-8 text-emerald-700/[0.20] dark:text-emerald-400/[0.18]"
+          style={{
+            animation: 'ucOpacityBreath 11s ease-in-out 1.5s infinite',
+            animationPlayState: animateBg ? 'running' : 'paused',
+          }}
+        >
+          <rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.2" />
+          <rect x="27" y="9" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.2" />
+          <rect x="9" y="27" width="12" height="12" rx="2" stroke="currentColor" strokeWidth="1.2" />
+          <circle cx="33" cy="33" r="5" stroke="currentColor" strokeWidth="1.2" />
         </svg>
       </div>
 

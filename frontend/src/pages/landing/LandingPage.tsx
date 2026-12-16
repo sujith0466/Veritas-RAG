@@ -176,17 +176,30 @@ export function LandingPage() {
       <LayeredSection index={0} sectionId="hero" surface="transparent">
         <HeroSection />
       </LayeredSection>
-      <LayeredSection id="platform" index={1} sectionId="platform-showcase" surface="background">
-        <SectionCinematicBackground variant="platform" />
+      <LayeredSection
+        id="platform"
+        index={1}
+        sectionId="platform-showcase"
+        surface="dark"
+        background={<SectionCinematicBackground variant="platform" />}
+      >
         <PlatformMetrics />
         <ProductShowcase />
       </LayeredSection>
-      <LayeredSection index={2} sectionId="why-raguard" surface="background">
-        <SectionCinematicBackground variant="why" />
+      <LayeredSection
+        index={2}
+        sectionId="why-raguard"
+        surface="dark"
+        background={<SectionCinematicBackground variant="why" />}
+      >
         <WhyRaguard />
       </LayeredSection>
-      <LayeredSection index={3} sectionId="features-security" surface="background">
-        <SectionCinematicBackground variant="security" />
+      <LayeredSection
+        index={3}
+        sectionId="features-security"
+        surface="dark"
+        background={<SectionCinematicBackground variant="security" />}
+      >
         <CoreFeatures />
         <SecurityCompliance />
       </LayeredSection>

@@ -17,6 +17,7 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
   return (
     <>
       {/* 1. Deep Secure Digital Infrastructure Facility Backdrop */}
+      <div className="absolute inset-0 bg-[#041016]" />
       <motion.div
         style={
           enableMotion
@@ -55,14 +56,14 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
         className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(to bottom, hsl(var(--background) / 0.36) 0%, hsl(var(--background) / 0.10) 5%, transparent 11%, transparent 89%, hsl(var(--background) / 0.10) 95%, hsl(var(--background) / 0.36) 100%)',
+            'linear-gradient(to bottom, rgba(4, 16, 22, 0.52) 0%, rgba(4, 16, 22, 0.16) 6%, transparent 14%, transparent 88%, rgba(4, 16, 22, 0.16) 94%, rgba(4, 16, 22, 0.50) 100%)',
         }}
       />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 46% 52% at 28% 54%, hsl(var(--background) / 0.24) 0%, hsl(var(--background) / 0.08) 54%, transparent 100%)',
+            'radial-gradient(ellipse 46% 52% at 28% 54%, rgba(4, 16, 22, 0.35) 0%, rgba(4, 16, 22, 0.12) 54%, transparent 100%)',
         }}
       />
 

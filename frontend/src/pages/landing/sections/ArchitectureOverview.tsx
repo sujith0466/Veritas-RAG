@@ -226,7 +226,7 @@ export function ArchitectureOverview() {
       id="architecture"
       ref={sectionRef}
       aria-label="How Veritas RAG Works Pipeline Architecture"
-      className="py-28 md:py-36 bg-background relative overflow-hidden border-t border-border/70"
+      className="py-28 md:py-36 bg-background relative overflow-hidden"
     >
       <ArchitectureAutoTicker
         isInView={isInView}
