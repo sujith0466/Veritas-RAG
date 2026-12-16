@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { getSafeExternalUrl } from '@/utils/redirect'
 import {
   FileText,
   Globe,
@@ -269,7 +270,7 @@ export function DocumentList({
             <TableBody>
               {documents.map((doc) => {
                 const isWebsite = doc.source_type === 'website' || !!doc.source_url
-                const websiteUrl = doc.final_url || doc.source_url
+                const websiteUrl = getSafeExternalUrl(doc.final_url || doc.source_url)
 
                 return (
                   <TableRow key={doc.id} className="hover:bg-muted/40 transition-colors">

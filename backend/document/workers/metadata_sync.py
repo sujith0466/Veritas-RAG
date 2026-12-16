@@ -3,6 +3,7 @@
 import uuid
 
 import structlog
+from backend.database.rls import rls_context_scope
 from backend.database.session import get_session_factory
 from backend.document.repositories.document_repository import DocumentRepository
 from backend.modules.vector.services.vector_service import VectorStorageService
@@ -29,19 +30,20 @@ def sync_document_metadata_to_vectors_job(
 
 async def _async_sync_metadata(document_id: uuid.UUID, tenant_id: str) -> None:
     """Async execution for syncing metadata."""
-    session_factory = get_session_factory()
-    async with session_factory() as session:
-        doc_repo = DocumentRepository()
-        doc = await doc_repo.get_by_id_with_versions(document_id, tenant_id, session)
-        if not doc:
-            logger.warning(f"Document {document_id} not found during sync.")
-            return
+    with rls_context_scope(tenant_id=str(tenant_id)):
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            doc_repo = DocumentRepository()
+            doc = await doc_repo.get_by_id_with_versions(document_id, tenant_id, session)
+            if not doc:
+                logger.warning(f"Document {document_id} not found during sync.")
+                return
 
-        vector_service = VectorStorageService(session=session)
-        await vector_service.sync_metadata(doc)
-        try:
-            from backend.modules.retrieval.services.bm25_manager import get_sparse_index_manager
-            await get_sparse_index_manager().invalidate_index(str(doc.tenant_id))
-        except Exception as bm25_err:
-            logger.warning("Failed to invalidate BM25 after metadata sync", error=str(bm25_err))
-        logger.info(f"Successfully synced metadata for document {document_id}")
+            vector_service = VectorStorageService(session=session)
+            await vector_service.sync_metadata(doc)
+            try:
+                from backend.modules.retrieval.services.bm25_manager import get_sparse_index_manager
+                await get_sparse_index_manager().invalidate_index(str(doc.tenant_id))
+            except Exception as bm25_err:
+                logger.warning("Failed to invalidate BM25 after metadata sync", error=str(bm25_err))
+            logger.info(f"Successfully synced metadata for document {document_id}")

@@ -151,10 +151,20 @@ export const WorkspaceMembersPage: React.FC = () => {
   const { workspaceId: paramWorkspaceId } = useParams<{ workspaceId: string }>()
   const user = useAuthStore(s => s.user)
   const currentWorkspace = useWorkspaceStore(s => s.currentWorkspace)
+  const workspaces = useWorkspaceStore(s => s.workspaces)
   const shouldReduceMotion = useReducedMotion()
   const { toast } = useToast()
 
-  const workspaceId = paramWorkspaceId || currentWorkspace?.id || user?.workspace_id || user?.tenant_id || user?.workspace_name
+  const isAuthorizedParamWorkspace =
+    !paramWorkspaceId ||
+    paramWorkspaceId === currentWorkspace?.id ||
+    paramWorkspaceId === user?.workspace_id ||
+    paramWorkspaceId === user?.tenant_id ||
+    workspaces.some((w) => w.id === paramWorkspaceId)
+
+  const workspaceId = isAuthorizedParamWorkspace
+    ? (paramWorkspaceId || currentWorkspace?.id || user?.workspace_id || user?.tenant_id || user?.workspace_name)
+    : undefined
   const {
     members,
     total,
@@ -507,14 +517,14 @@ export const WorkspaceMembersPage: React.FC = () => {
 
   // Mount-time synchronous population of all counters
   useEffect(() => {
-    if (workspaceId) {
+    if (workspaceId && isAuthorizedParamWorkspace) {
       fetchMembers(workspaceId, { search, role: roleFilter || undefined })
       loadInvitations()
       if (isCurrentUserAdmin && isCallerActive) {
         loadAccessRequests()
       }
     }
-  }, [workspaceId, search, roleFilter, fetchMembers, loadInvitations, loadAccessRequests, isCurrentUserAdmin, isCallerActive])
+  }, [workspaceId, isAuthorizedParamWorkspace, search, roleFilter, fetchMembers, loadInvitations, loadAccessRequests, isCurrentUserAdmin, isCallerActive])
 
   // Handle opening credentials tab
   useEffect(() => {

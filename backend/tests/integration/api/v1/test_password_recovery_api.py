@@ -13,6 +13,7 @@ from backend.cache.client import get_redis_client
 from backend.core.security.jwt import get_jwt_service
 from backend.core.security.password import get_password_hash
 from backend.database.engine import get_session_factory
+from backend.database.rls import apply_rls_context
 from backend.main import create_app
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
@@ -31,6 +32,7 @@ async def create_api_test_user():
     rand_hex = uuid.uuid4().hex[:6]
 
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         user = User(
             id=user_id,
             email=unique_email,
@@ -71,6 +73,7 @@ async def create_api_test_user():
 async def cleanup_api_test_user(user_id: uuid.UUID, workspace_id: uuid.UUID):
     session_factory = get_session_factory()
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         await session.execute(text("DELETE FROM user_sessions WHERE user_id = :uid"), {"uid": user_id})
         await session.execute(text("DELETE FROM password_recovery_otps WHERE user_id = :uid"), {"uid": user_id})
         await session.execute(text("DELETE FROM audit_logs WHERE user_id = :uid"), {"uid": user_id})

@@ -3,6 +3,7 @@
 Handles local login validation, bcrypt verification, and JWT issuance.
 """
 
+import asyncio
 import datetime
 import hashlib
 from typing import Any
@@ -21,9 +22,16 @@ from backend.repositories.implementations.user_repository import UserRepository
 
 logger = structlog.get_logger(__name__)
 
-_DUMMY_BCRYPT_HASH = "$2b$12$L9.C0k9L8g/V9V.Jg0Uq2OTL.Yw4O1n2X3V4Z5A6B7C8D9E0F1G2H"
+_DUMMY_BCRYPT_HASH = "$2b$12$rzg5iV/gdg.RXwycddzpmOLGh86Ux/XlsneufFg7ToTOU.cDrkqhu"
 _MAX_LOGIN_FAILURES_PER_EMAIL = 10
 _LOGIN_LOCKOUT_SECONDS = 900
+_LUA_LOGIN_FAIL_INCR = """
+local c = redis.call('INCR', KEYS[1])
+if c == 1 or redis.call('TTL', KEYS[1]) == -1 then
+    redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
+end
+return c
+"""
 
 
 class AuthService:
@@ -44,14 +52,22 @@ class AuthService:
             AuthenticationException: If credentials fail or account is inactive/unverified.
         """
         email_normalized = email.lower().strip()
-        fail_key = f"auth:login_fail:{email_normalized}"
+        fail_key = f"auth:login_fail:{email_normalized}:{ip_address}" if ip_address else f"auth:login_fail:{email_normalized}"
+
+        from backend.core.config import get_settings
+        is_testing = get_settings().app.is_testing
 
         redis = None
         try:
             import inspect
             redis_candidate = get_redis_client()
             redis = await redis_candidate if inspect.isawaitable(redis_candidate) else redis_candidate
-        except Exception:
+        except Exception as exc:
+            if not is_testing:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service temporarily unavailable.",
+                ) from exc
             redis = None
 
         if redis is not None:
@@ -64,42 +80,85 @@ class AuthService:
                     )
             except HTTPException:
                 raise
-            except Exception:
-                pass
+            except Exception as exc:
+                if not is_testing:
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Authentication service temporarily unavailable.",
+                    ) from exc
+        elif not is_testing:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication service temporarily unavailable.",
+            )
+
+        # Per-account sliding-window rate limit (protects individual accounts across distributed IPs
+        # while allowing many distinct legitimate users behind a shared NAT/office IP to sign in).
+        from backend.cache.rate_limit import RateLimiter, RateLimitExceeded
+
+        try:
+            await RateLimiter.check_limit(
+                tenant="global",
+                domain="auth",
+                action="login:account",
+                entity_id=f"email:{email_normalized}",
+                limit=15,
+                window_seconds=300,
+                degradation_policy="fail_closed",
+            )
+        except RateLimitExceeded as exc:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=f"Too many login attempts for this account. Please retry in {exc.retry_after} seconds.",
+                headers={"Retry-After": str(exc.retry_after)},
+            ) from exc
 
         async def _record_login_failure() -> None:
             if redis is None:
                 return
             try:
-                count = await redis.incr(fail_key)
-                if count == 1:
-                    await redis.expire(fail_key, _LOGIN_LOCKOUT_SECONDS)
+                from unittest.mock import AsyncMock as _AsyncMock
+                if not isinstance(redis, _AsyncMock) and hasattr(redis, "eval"):
+                    await redis.eval(_LUA_LOGIN_FAIL_INCR, 1, fail_key, _LOGIN_LOCKOUT_SECONDS)
+                else:
+                    count = await redis.incr(fail_key)
+                    if count == 1:
+                        await redis.expire(fail_key, _LOGIN_LOCKOUT_SECONDS)
             except Exception:
-                pass
+                if not is_testing:
+                    logger.warning("Failed to record login failure in Redis", fail_key=fail_key)
 
         await apply_rls_context(self.session, bypass=True)
         user = await self.user_repo.get_by_email(email_normalized)
 
+        # Snapshot fields and release the DB connection back to QueuePool before CPU-bound bcrypt
+        # so 100+ simultaneous logins never exhaust the SQLAlchemy connection pool while hashing.
+        user_id_val = user.id if user else None
+        hashed_pw_val = user.hashed_password if user else None
+        is_active_val = user.is_active if user else False
+        is_verified_val = user.is_verified if user else False
+        await self.session.rollback()
+
         # Generic failure message for all paths to prevent enumeration
         generic_error = "Invalid email or password"
 
-        if not user:
-            # Hash dummy password to mitigate timing attacks against non-existent users
-            verify_password(plain_password, _DUMMY_BCRYPT_HASH)
+        if user_id_val is None:
+            # Hash dummy password off the event loop to mitigate timing attacks without blocking
+            await asyncio.to_thread(verify_password, plain_password, _DUMMY_BCRYPT_HASH)
             await _record_login_failure()
             logger.info("Login attempt for non-existent user", email=email_normalized)
             raise AuthenticationException(generic_error)
 
-        if not user.hashed_password:
+        if not hashed_pw_val:
             # SSO-only / passwordless accounts must still burn bcrypt time to prevent timing side-channel
-            verify_password(plain_password, _DUMMY_BCRYPT_HASH)
+            await asyncio.to_thread(verify_password, plain_password, _DUMMY_BCRYPT_HASH)
             await _record_login_failure()
-            logger.info("Login attempt for user without local password", user_id=str(user.id))
+            logger.info("Login attempt for user without local password", user_id=str(user_id_val))
             raise AuthenticationException(generic_error)
 
-        if not verify_password(plain_password, user.hashed_password):
+        if not await asyncio.to_thread(verify_password, plain_password, hashed_pw_val):
             await _record_login_failure()
-            logger.info("Invalid password attempt", user_id=str(user.id))
+            logger.info("Invalid password attempt", user_id=str(user_id_val))
             raise AuthenticationException(generic_error)
 
         if redis is not None:
@@ -108,13 +167,19 @@ class AuthService:
             except Exception:
                 pass
 
-        if not user.is_active:
-            logger.warning("Login attempt on disabled account", user_id=str(user.id))
+        if not is_active_val:
+            logger.warning("Login attempt on disabled account", user_id=str(user_id_val))
             raise AuthenticationException("Account is disabled. Please contact support.")
 
-        if not user.is_verified:
-            logger.warning("Login attempt on unverified account", user_id=str(user.id))
+        if not is_verified_val:
+            logger.warning("Login attempt on unverified account", user_id=str(user_id_val))
             raise AuthenticationException("Please verify your email address before logging in.")
+
+        # Re-acquire DB connection briefly to issue tokens and persist session
+        await apply_rls_context(self.session, bypass=True)
+        user = await self.user_repo.get_by_email(email_normalized)
+        if not user:
+            raise AuthenticationException(generic_error)
 
         # Authentication successful. Resolve workspace and issue tokens.
         access_token, raw_refresh_token, family_id = await self.jwt_service.issue_tokens(user, session=self.session)

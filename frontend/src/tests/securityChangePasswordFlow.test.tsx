@@ -541,8 +541,8 @@ describe('Security Settings: Dual-Path In-Place Password Change (Phase 4)', () =
       )
 
       fireEvent.change(screen.getByLabelText(/^Current Password$/i), { target: { value: 'SecretOldPassword!' } })
-      fireEvent.change(screen.getByLabelText(/^New Password$/i), { target: { value: 'SecretNewPassword!' } })
-      fireEvent.change(screen.getByLabelText(/^Confirm New Password$/i), { target: { value: 'SecretNewPassword!' } })
+      fireEvent.change(screen.getByLabelText(/^New Password$/i), { target: { value: 'SecretNewPassword1!' } })
+      fireEvent.change(screen.getByLabelText(/^Confirm New Password$/i), { target: { value: 'SecretNewPassword1!' } })
       fireEvent.click(screen.getByRole('button', { name: /^Change Password$/i }))
 
       await waitFor(() => expect(screen.getByText(/Password changed successfully/i)).toBeInTheDocument())
@@ -551,7 +551,7 @@ describe('Security Settings: Dual-Path In-Place Password Change (Phase 4)', () =
       for (const args of logCalls) {
         const text = args.map(String).join(' ')
         expect(text).not.toContain('SecretOldPassword!')
-        expect(text).not.toContain('SecretNewPassword!')
+        expect(text).not.toContain('SecretNewPassword1!')
       }
     })
   })

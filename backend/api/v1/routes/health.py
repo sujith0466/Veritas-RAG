@@ -402,6 +402,9 @@ async def detailed_health(
 
         await verify_platform_admin_db(session, _user)
     elif user_role in (Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR):
+        from backend.core.dependencies.auth import verify_platform_role_db
+
+        await verify_platform_role_db(session, _user, (Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR))
         raw_ticket = request.headers.get("X-Justification-Ticket-ID")
         ticket_id = validate_diagnostic_ticket(raw_ticket)
         await record_diagnostic_access(

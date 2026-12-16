@@ -13,6 +13,7 @@ from sqlalchemy import select
 from backend.cache.client import get_redis_client
 from backend.core.exceptions.auth import AuthenticationException
 from backend.core.security.password import verify_password
+from backend.database.rls import apply_rls_context
 from backend.database.session import get_session_factory
 from backend.models.entities.audit_log import AuditLog
 from backend.models.entities.user import User
@@ -83,6 +84,7 @@ async def test_link_recovery_e2e_lifecycle_and_single_use_and_jwt_revocation():
 
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             # Add active UserSession to verify revocation on reset
             active_sess = UserSession(
                 user_id=user["id"],
@@ -125,6 +127,7 @@ async def test_link_recovery_e2e_lifecycle_and_single_use_and_jwt_revocation():
                 await service.reset_password(captured_token, "AnotherPass123!")
 
             # Verify password updated, token cleared, session revoked, AuditLogs recorded, Redis invalid_before set
+            await apply_rls_context(session, bypass=True)
             u = (await session.execute(select(User).where(User.id == user["id"]))).scalar_one()
             assert verify_password(new_pw, u.hashed_password)
             assert u.password_reset_token_hash is None
@@ -181,6 +184,7 @@ async def test_expired_link_token_rejected_cleared_and_audited():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             raw_token = "expired-link-token-" + uuid.uuid4().hex
             u = (await session.execute(select(User).where(User.id == user["id"]))).scalar_one()
             u.password_reset_token_hash = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, raw_token)
@@ -191,6 +195,7 @@ async def test_expired_link_token_rejected_cleared_and_audited():
             with pytest.raises(AuthenticationException):
                 await service.reset_password(raw_token, "ValidPassword123!")
 
+            await apply_rls_context(session, bypass=True)
             u_after = (await session.execute(select(User).where(User.id == user["id"]))).scalar_one()
             assert u_after.password_reset_token_hash is None
             assert u_after.password_reset_token_expires_at is None
@@ -215,6 +220,7 @@ async def test_concurrent_reset_password_single_use_race():
     raw_token = "concurrent-link-token-" + uuid.uuid4().hex
     try:
         async with session_factory() as setup_sess:
+            await apply_rls_context(setup_sess, bypass=True)
             u = (await setup_sess.execute(select(User).where(User.id == user["id"]))).scalar_one()
             u.password_reset_token_hash = _hash_purpose_token(TOKEN_PURPOSE_RESET_LINK, raw_token)
             u.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=30)
@@ -244,6 +250,7 @@ async def test_cross_flow_token_isolation_all_combinations():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             raw = "shared-secret-token-" + uuid.uuid4().hex
             u = (await session.execute(select(User).where(User.id == user["id"]))).scalar_one()
             u.password_reset_token_expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=15)
@@ -258,6 +265,7 @@ async def test_cross_flow_token_isolation_all_combinations():
                 await service.complete_password_change(user["id"], raw, "TestPass123!")
 
             # Auth-change token rejected by link & OTP
+            await apply_rls_context(session, bypass=True)
             u.password_reset_token_hash = _hash_purpose_token(TOKEN_PURPOSE_AUTH_CHANGE, raw)
             await session.commit()
             with pytest.raises(AuthenticationException):

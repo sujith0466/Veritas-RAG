@@ -368,8 +368,8 @@ export const router = createBrowserRouter([
                   { path: 'appearance', element: <Navigate to="profile" replace /> },
                   { path: 'notifications', element: <NotificationSettings /> },
                   { path: 'ai', element: <AIPrefSettings /> },
-                  { path: 'workspace', element: <WorkspaceSettings /> },
-                  { path: 'webhooks', element: <WebhookSettings /> },
+                  { path: 'workspace', element: <ProtectedRoute adminOnly><WorkspaceSettings /></ProtectedRoute> },
+                  { path: 'webhooks', element: <ProtectedRoute adminOnly><WebhookSettings /></ProtectedRoute> },
                   { path: 'developer', element: <DeveloperSettings /> },
                   { path: 'privacy', element: <PrivacySettings /> },
                   { path: 'activity', element: <ActivitySettings /> },
@@ -377,9 +377,9 @@ export const router = createBrowserRouter([
               },
 
               // Workspace Management
-              { path: 'w/:slug/edit', element: <EditWorkspace /> },
-              { path: 'workspaces/:workspaceId/members', element: <WorkspaceMembersPage /> },
-              { path: 'w/:workspaceId/members', element: <WorkspaceMembersPage /> },
+              { path: 'w/:slug/edit', element: <ProtectedRoute adminOnly><EditWorkspace /></ProtectedRoute> },
+              { path: 'workspaces/:workspaceId/members', element: <ProtectedRoute adminOnly><WorkspaceMembersPage /></ProtectedRoute> },
+              { path: 'w/:workspaceId/members', element: <ProtectedRoute adminOnly><WorkspaceMembersPage /></ProtectedRoute> },
 
               // Admin Portal (Epic 12)
               {

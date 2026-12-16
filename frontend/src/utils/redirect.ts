@@ -47,3 +47,26 @@ export function getSafeRedirectUrl(
 
   return trimmed;
 }
+
+/**
+ * Validates an external URL for safe rendering in <a href>.
+ * Allows only http: and https: protocols.
+ */
+export function getSafeExternalUrl(url: string | null | undefined): string | null {
+  if (!url || typeof url !== 'string') {
+    return null;
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return null;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}

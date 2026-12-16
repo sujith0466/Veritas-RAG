@@ -17,6 +17,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { authService } from '@/services/auth/authService'
 import { useToast } from '@/hooks/useToast'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { validatePasswordPolicy } from '@/utils/validators'
 import { Button, Input, Label } from '@/components/common'
 
 function maskEmail(email: string): string {
@@ -199,8 +200,9 @@ export function ForgotPasswordPage() {
   // Step 3: Complete Password Reset
   const handleCompleteReset = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    const policyError = validatePasswordPolicy(newPassword)
+    if (policyError) {
+      setError(policyError)
       return
     }
     if (newPassword !== confirmPassword) {

@@ -67,6 +67,11 @@ def _build_metadata(request: Request) -> ResponseMetadata:
     req_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
     return ResponseMetadata(request_id=req_id)
 
+
+def _get_client_ip(request: Request) -> str | None:
+    """Resolve client IP from TrustedProxyMiddleware state, falling back to peer host."""
+    return getattr(request.state, "client_ip", None) or (request.client.host if request.client else None)
+
 @router.post(
     "/register",
     status_code=201,
@@ -141,7 +146,7 @@ async def resend_verification(
     "/login",
     response_model=SuccessResponse[LoginResponse],
     summary="Login user",
-    dependencies=[Depends(RateLimit("login", 20, 300))],
+    dependencies=[Depends(RateLimit("login", 200, 300, domain="auth"))],
 )
 async def login(
     request: Request,
@@ -152,7 +157,7 @@ async def login(
     """Authenticate and issue JWT + Refresh Token cookie."""
     service = AuthService(db)
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
 
     access_token, raw_refresh_token = await service.login(
         payload.email, payload.password, user_agent, ip_address
@@ -232,7 +237,7 @@ async def logout(
     "/forgot-password",
     response_model=SuccessResponse[dict],
     summary="Request password reset",
-    dependencies=[Depends(RateLimit("forgot-password", 3, 3600))],
+    dependencies=[Depends(RateLimit("forgot-password", 20, 3600))],
 )
 async def forgot_password(
     request: Request,
@@ -254,7 +259,7 @@ async def forgot_password(
     "/reset-password",
     response_model=SuccessResponse[dict],
     summary="Reset password",
-    dependencies=[Depends(RateLimit("reset-password", 5, 300))],
+    dependencies=[Depends(RateLimit("reset-password", 20, 300))],
 )
 async def reset_password(
     request: Request,
@@ -263,7 +268,7 @@ async def reset_password(
 ) -> SuccessResponse[dict]:
     """Reset password using a token."""
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
     caller_context = {
         "user_agent": user_agent,
         "ip_address": ip_address,
@@ -283,13 +288,13 @@ async def reset_password(
     "/password-reset/request",
     response_model=SuccessResponse[dict],
     summary="Request recovery code for password reset",
-    dependencies=[Depends(RateLimit("password-reset-request", 5, 3600))],
+    dependencies=[Depends(RateLimit("password-reset-request", 20, 3600))],
 )
 @router.post(
     "/password/otp/request",
     response_model=SuccessResponse[dict],
     summary="Request OTP for password reset (alias)",
-    dependencies=[Depends(RateLimit("password-reset-request", 5, 3600))],
+    dependencies=[Depends(RateLimit("password-reset-request", 20, 3600))],
 )
 async def request_password_reset_code(
     request: Request,
@@ -311,7 +316,7 @@ async def request_password_reset_code(
     "/password-reset/verify",
     response_model=SuccessResponse[PasswordResetVerifyResponse],
     summary="Verify recovery code and issue ephemeral reset token",
-    dependencies=[Depends(RateLimit("password-reset-verify", 5, 300))],
+    dependencies=[Depends(RateLimit("password-reset-verify", 20, 300))],
 )
 async def verify_password_reset_code(
     request: Request,
@@ -333,7 +338,7 @@ async def verify_password_reset_code(
     "/password/otp/verify",
     response_model=SuccessResponse[dict],
     summary="Verify OTP (legacy alias)",
-    dependencies=[Depends(RateLimit("password-reset-verify", 5, 300))],
+    dependencies=[Depends(RateLimit("password-reset-verify", 20, 300))],
 )
 async def verify_password_otp_legacy(
     request: Request,
@@ -355,7 +360,7 @@ async def verify_password_otp_legacy(
     "/password-reset/complete",
     response_model=SuccessResponse[dict],
     summary="Complete password reset using reset token",
-    dependencies=[Depends(RateLimit("password-reset-complete", 5, 300))],
+    dependencies=[Depends(RateLimit("password-reset-complete", 20, 300))],
 )
 async def complete_password_reset(
     request: Request,
@@ -364,7 +369,7 @@ async def complete_password_reset(
 ) -> SuccessResponse[dict]:
     """Complete password reset using verified ephemeral reset token."""
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
     caller_context = {
         "user_agent": user_agent,
         "ip_address": ip_address,
@@ -386,7 +391,7 @@ async def complete_password_reset(
     "/password/otp/reset",
     response_model=SuccessResponse[dict],
     summary="Reset password via OTP (legacy alias)",
-    dependencies=[Depends(RateLimit("password-otp-reset", 5, 300))],
+    dependencies=[Depends(RateLimit("password-reset-complete", 20, 300))],
 )
 async def reset_password_with_otp_legacy(
     request: Request,
@@ -395,7 +400,7 @@ async def reset_password_with_otp_legacy(
 ) -> SuccessResponse[dict]:
     """Reset password directly using OTP (legacy alias)."""
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
     caller_context = {
         "user_agent": user_agent,
         "ip_address": ip_address,
@@ -435,11 +440,12 @@ async def change_password(
     family_id = getattr(token_payload, "family_id", None)
 
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
 
     caller_context = {
         "current_jti": current_jti,
         "current_exp": current_exp,
+        "workspace_id": getattr(token_payload, "workspace_id", None),
         "user_agent": user_agent,
         "ip_address": ip_address,
     }
@@ -541,11 +547,12 @@ async def complete_change_password(
     family_id = getattr(token_payload, "family_id", None)
 
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
 
     caller_context = {
         "current_jti": current_jti,
         "current_exp": current_exp,
+        "workspace_id": getattr(token_payload, "workspace_id", None),
         "user_agent": user_agent,
         "ip_address": ip_address,
     }
@@ -661,7 +668,7 @@ async def refresh_token(
 
     service = AuthService(db)
     user_agent = request.headers.get("user-agent")
-    ip_address = request.client.host if request.client else None
+    ip_address = _get_client_ip(request)
 
     # Rotate refresh token
     access_token, new_raw_refresh = await service.rotate_refresh_token(
@@ -1110,7 +1117,7 @@ async def sso_callback(
 
         auth_service = AuthService(db)
         user_agent = request.headers.get("user-agent")
-        ip_address = request.client.host if request.client else None
+        ip_address = _get_client_ip(request)
 
         access_token, raw_refresh_token = await auth_service.handle_oidc_login(
             email=profile["email"],

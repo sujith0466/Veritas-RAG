@@ -4,6 +4,7 @@ import { useFolderStore } from '@/stores/folderStore'
 import { useInAppNotificationStore } from '@/stores/inAppNotificationStore'
 import { useKnowledgeHealthStore } from '@/stores/knowledgeHealthStore'
 import { useMemberStore } from '@/stores/memberStore'
+import { useNotificationStore } from '@/stores/notificationStore'
 import { useWorkspaceStore } from '@/stores/workspaceStore'
 
 /**
@@ -29,6 +30,9 @@ export function purgeTenantAndFeatureState(): void {
     useInAppNotificationStore.getState().reset()
   } catch {}
   try {
+    useNotificationStore.getState().clearAll()
+  } catch {}
+  try {
     useWorkspaceStore.getState().resetWorkspaceResolution()
   } catch {}
   try {
@@ -36,5 +40,15 @@ export function purgeTenantAndFeatureState(): void {
   } catch {}
   try {
     sessionStorage.removeItem('join_intent')
+    sessionStorage.removeItem('raguard_active_doc_poll')
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i)
+      if (key && key.startsWith('raguard_chat_draft:')) {
+        sessionStorage.removeItem(key)
+      }
+    }
+  } catch {}
+  try {
+    localStorage.removeItem('raguard-last-page')
   } catch {}
 }

@@ -4,18 +4,10 @@ import { Lock, CheckCircle2, AlertCircle } from 'lucide-react'
 import { authService } from '@/services/auth/authService'
 import { useToast } from '@/hooks/useToast'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { validatePasswordPolicy } from '@/utils/validators'
 
 function validatePasswordComplexity(password: string): string | null {
-  if (password.length < 8) {
-    return 'Password must be at least 8 characters long.'
-  }
-  if (new TextEncoder().encode(password).length > 72) {
-    return 'Password must not exceed 72 bytes.'
-  }
-  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
-    return 'Password must include uppercase, lowercase, number, and special character.'
-  }
-  return null
+  return validatePasswordPolicy(password)
 }
 
 export function ResetPasswordPage() {

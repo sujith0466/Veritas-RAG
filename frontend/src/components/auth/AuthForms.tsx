@@ -10,6 +10,7 @@ import { Mail, Lock, Eye, EyeOff, Building, User, Hash } from 'lucide-react'
 import { PasswordStrength } from './PasswordStrength'
 import { GoogleAuthButton } from './GoogleAuthButton'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { MAX_BCRYPT_BYTES, PASSWORD_SPECIAL_REGEX } from '@/utils/validators'
 
 // Add focus callback props for AI Assistant integration
 interface BaseFormProps {
@@ -168,14 +169,7 @@ export function LoginForm({ onSuccess, onFocusChange, onError }: BaseFormProps) 
         />
       </div>
 
-      <div className="flex items-center space-x-2 pt-1 pb-3">
-        <input type="checkbox" id="remember" className="rounded border-border/50 bg-surface text-primary focus:ring-primary shadow-sm" />
-        <label htmlFor="remember" className="text-sm font-medium text-muted-foreground cursor-pointer select-none">
-          Remember Me
-        </label>
-      </div>
-
-      <Button type="submit" className="w-full h-11 shadow-md shadow-primary/10" isLoading={isLoading}>
+      <Button type="submit" className="w-full h-11 mt-2 shadow-md shadow-primary/10" isLoading={isLoading}>
         Login
       </Button>
 
@@ -197,7 +191,10 @@ const baseRegisterSchema = {
     .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
     .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
     .regex(/\d/, 'Password must contain at least one number')
-    .regex(/[^A-Za-z0-9]/, 'Password must contain at least one special character'),
+    .regex(PASSWORD_SPECIAL_REGEX, 'Password must contain at least one special character')
+    .refine((val) => new TextEncoder().encode(val).length <= MAX_BCRYPT_BYTES, {
+      message: 'Password must not exceed 72 bytes',
+    }),
   confirmPassword: z.string(),
   acceptTerms: z.literal(true, {
     errorMap: () => ({ message: "You must accept the terms" }),

@@ -60,6 +60,7 @@ async def get_current_user(
 def require_active_user() -> Callable[..., Coroutine[Any, Any, User]]:
     """Dependency requirement ensuring the request is authenticated and user is active."""
     async def _active_guard(
+        request: Request,
         user_context: UserContext = Depends(get_current_user),
         session: AsyncSession = Depends(get_db),
     ) -> User:
@@ -69,6 +70,11 @@ def require_active_user() -> Callable[..., Coroutine[Any, Any, User]]:
         user = result.scalar_one_or_none()
         if not user or not user.is_active:
             raise AuthenticationException("Account is inactive")
+        token_payload = getattr(request.state, "token_payload", None)
+        token_iat = getattr(token_payload, "iat", None)
+        if token_iat is not None and user.password_changed_at is not None:
+            if int(token_iat) < int(user.password_changed_at.timestamp()):
+                raise AuthenticationException("Session invalidated due to password change. Please log in again.")
         return user
     return _active_guard
 
@@ -131,6 +137,32 @@ def require_role(*roles: Any) -> Callable[..., Coroutine[Any, Any, UserContext]]
     return _role_guard
 
 
+async def verify_platform_role_db(
+    session: AsyncSession,
+    user_context: UserContext,
+    allowed_roles: tuple[Role, ...],
+) -> User:
+    """Verify platform-level role authority against live PostgreSQL user state.
+
+    Rejects workspace-level roles, demo-simulated sessions, inactive/deleted
+    users, and any user whose DB role does not match their token's platform role.
+    """
+    user_role = Role.from_str(user_context.role) if isinstance(user_context.role, str) else user_context.role
+    if user_role not in allowed_roles:
+        raise InsufficientRoleException("Platform role privileges required")
+    if getattr(user_context, "demo_simulated", False):
+        raise InsufficientRoleException("Platform role actions are forbidden in demo simulation mode")
+
+    stmt = select(User).where(User.id == user_context.id, User.is_deleted.is_(False))
+    result = await session.execute(stmt)
+    user = result.scalar_one_or_none()
+    if not user or not user.is_active:
+        raise AuthenticationException("Account is inactive")
+    if (user.role or "").strip().lower() != user_role.value:
+        raise InsufficientRoleException("Platform role privileges required")
+    return user
+
+
 async def verify_platform_admin_db(
     session: AsyncSession,
     user_context: UserContext,
@@ -140,20 +172,7 @@ async def verify_platform_admin_db(
     Rejects workspace-level roles (OWNER/ADMIN/MEMBER), demo-simulated sessions,
     inactive/deleted users, and any user whose DB role is not 'platform_admin'.
     """
-    user_role = Role.from_str(user_context.role) if isinstance(user_context.role, str) else user_context.role
-    if user_role != Role.PLATFORM_ADMIN:
-        raise InsufficientRoleException("Platform administrator privileges required")
-    if getattr(user_context, "demo_simulated", False):
-        raise InsufficientRoleException("Platform administrator actions are forbidden in demo simulation mode")
-
-    stmt = select(User).where(User.id == user_context.id, User.is_deleted.is_(False))
-    result = await session.execute(stmt)
-    user = result.scalar_one_or_none()
-    if not user or not user.is_active:
-        raise AuthenticationException("Account is inactive")
-    if (user.role or "").strip().lower() != Role.PLATFORM_ADMIN.value:
-        raise InsufficientRoleException("Platform administrator privileges required")
-    return user
+    return await verify_platform_role_db(session, user_context, (Role.PLATFORM_ADMIN,))
 
 
 def require_platform_admin() -> Callable[..., Coroutine[Any, Any, UserContext]]:

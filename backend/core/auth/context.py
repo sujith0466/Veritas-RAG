@@ -25,6 +25,7 @@ class TokenPayload(BaseModel):
     full_name: str | None = Field(default=None, description="User full name from JWT")
     organization_name: str | None = Field(default=None, description="Organization name from JWT")
     exp: int = Field(description="Expiration timestamp (Unix epoch)")
+    iat: int | None = Field(default=None, description="Issued-at timestamp (Unix epoch)")
     jti: str | None = Field(default=None, description="JWT ID for token revocation")
     aud: str | list[str] | None = Field(default=None, description="Audience claim")
     iss: str | None = Field(default=None, description="Issuer claim")

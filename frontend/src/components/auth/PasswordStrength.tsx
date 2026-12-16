@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AlertTriangle, Check, Circle, Shield, ShieldCheck } from 'lucide-react'
+import { MAX_BCRYPT_BYTES, PASSWORD_SPECIAL_REGEX } from '@/utils/validators'
 
 export type StrengthLevel = 'empty' | 'weak' | 'medium' | 'strong'
 
 interface PasswordStrengthProps {
   password?: string
+  variant?: 'auth' | 'settings'
   onChangeStrength?: (strength: StrengthLevel) => void
 }
 
@@ -31,6 +33,12 @@ function evaluatePasswordChecks(password: string): CriterionCheck[] {
       met: /[A-Z]/.test(password),
     },
     {
+      id: 'lowercase',
+      label: 'Lowercase (a–z)',
+      shortLabel: 'a lowercase letter',
+      met: /[a-z]/.test(password),
+    },
+    {
       id: 'number',
       label: 'Number (0–9)',
       shortLabel: 'a number',
@@ -40,7 +48,7 @@ function evaluatePasswordChecks(password: string): CriterionCheck[] {
       id: 'special',
       label: 'Special character',
       shortLabel: 'a special character',
-      met: /[^A-Za-z0-9]/.test(password),
+      met: PASSWORD_SPECIAL_REGEX.test(password),
     },
   ]
 }
@@ -57,12 +65,15 @@ function getGuidanceMessage(strength: Exclude<StrengthLevel, 'empty'>, checks: C
   const missing = checks.filter((c) => !c.met).map((c) => c.shortLabel)
 
   if (strength === 'weak') {
-    return `${metCount} of 4 checks met — add ${formatList(missing)} to strengthen.`
+    return `${metCount} of ${checks.length} checks met — add ${formatList(missing)} to strengthen.`
   }
   if (strength === 'medium') {
-    return `${metCount} of 4 checks met — still missing ${formatList(missing)}.`
+    return `${metCount} of ${checks.length} checks met — still missing ${formatList(missing)}.`
   }
-  return 'All 4 strength checks satisfied.'
+  if (new TextEncoder().encode('').length >= 0) {
+    return `All ${checks.length} strength checks satisfied.`
+  }
+  return `All ${checks.length} strength checks satisfied.`
 }
 
 const STRENGTH_META = {
@@ -98,22 +109,24 @@ const STRENGTH_META = {
   },
 } as const
 
-export function PasswordStrength({ password = '', onChangeStrength }: PasswordStrengthProps) {
+export function PasswordStrength({ password = '', variant = 'auth', onChangeStrength }: PasswordStrengthProps) {
   const [strength, setStrength] = useState<StrengthLevel>('empty')
   const shouldReduceMotion = useReducedMotion()
+  const isSettings = variant === 'settings'
 
   useEffect(() => {
     let newStrength: StrengthLevel = 'empty'
 
     if (password.length > 0) {
       let score = 0
-      if (password.length > 7) score += 1
+      if (password.length > 7 && new TextEncoder().encode(password).length <= MAX_BCRYPT_BYTES) score += 1
       if (/[A-Z]/.test(password)) score += 1
+      if (/[a-z]/.test(password)) score += 1
       if (/[0-9]/.test(password)) score += 1
-      if (/[^A-Za-z0-9]/.test(password)) score += 1
+      if (PASSWORD_SPECIAL_REGEX.test(password)) score += 1
 
-      if (score < 2) newStrength = 'weak'
-      else if (score < 4) newStrength = 'medium'
+      if (score < 3) newStrength = 'weak'
+      else if (score < 5) newStrength = 'medium'
       else newStrength = 'strong'
     }
 
@@ -146,7 +159,9 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
           return (
             <div
               key={segmentIndex}
-              className="h-1.5 rounded-full bg-white/15 border border-white/15 overflow-hidden"
+              className={`h-1.5 rounded-full overflow-hidden border ${
+                isSettings ? 'bg-muted border-border' : 'bg-white/15 border-white/15'
+              }`}
             >
               <motion.div
                 initial={false}
@@ -171,7 +186,7 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
 
       {/* Label & Animated Status Badge */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-white/95 tracking-wide">
+        <span className={`text-xs font-semibold tracking-wide ${isSettings ? 'text-foreground' : 'text-white/95'}`}>
           Password strength
         </span>
         <AnimatePresence mode="wait" initial={false}>
@@ -181,9 +196,22 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.94 }}
             transition={{ duration: shouldReduceMotion ? 0.06 : 0.18, ease: 'easeOut' }}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border backdrop-blur-sm text-xs font-bold tracking-wide transition-colors duration-300 ${meta.badgeClass}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border backdrop-blur-sm text-xs font-bold tracking-wide transition-colors duration-300 ${
+              isSettings
+                ? strength === 'weak'
+                  ? 'bg-rose-50 border-rose-200 text-rose-700 dark:bg-rose-500/20 dark:border-rose-400/50 dark:text-rose-200'
+                  : strength === 'medium'
+                    ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-500/20 dark:border-amber-400/50 dark:text-amber-200'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-700 dark:bg-emerald-500/20 dark:border-emerald-400/50 dark:text-emerald-200'
+                : meta.badgeClass
+            }`}
           >
-            <StatusIcon className={`h-3.5 w-3.5 shrink-0 ${meta.iconClass}`} aria-hidden="true" />
+            <StatusIcon
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isSettings ? 'text-current' : meta.iconClass
+              }`}
+              aria-hidden="true"
+            />
             <span>{meta.label}</span>
           </motion.span>
         </AnimatePresence>
@@ -191,7 +219,11 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
 
       {/* Transparent Criteria Guidance & Compact Checklist */}
       <div
-        className={`rounded-lg bg-white/[0.06] border px-3 py-2 space-y-1.5 backdrop-blur-sm transition-colors duration-300 ${meta.panelBorderClass}`}
+        className={`rounded-lg border px-3 py-2 space-y-1.5 backdrop-blur-sm transition-colors duration-300 ${
+          isSettings
+            ? 'bg-muted/40 border-border'
+            : `bg-white/[0.06] ${meta.panelBorderClass}`
+        }`}
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.p
@@ -200,7 +232,7 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
             animate={{ opacity: 1, y: 0 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -2 }}
             transition={{ duration: shouldReduceMotion ? 0.05 : 0.15, ease: 'easeOut' }}
-            className="text-xs leading-relaxed text-white/90 font-medium"
+            className={`text-xs leading-relaxed font-medium ${isSettings ? 'text-foreground' : 'text-white/90'}`}
           >
             {guidance}
           </motion.p>
@@ -211,13 +243,25 @@ export function PasswordStrength({ password = '', onChangeStrength }: PasswordSt
             <li
               key={check.id}
               className={`flex items-center gap-1.5 text-xs transition-colors duration-200 ${
-                check.met ? 'text-emerald-200 font-medium' : 'text-white/75'
+                check.met
+                  ? isSettings
+                    ? 'text-emerald-700 dark:text-emerald-300 font-medium'
+                    : 'text-emerald-200 font-medium'
+                  : isSettings
+                    ? 'text-muted-foreground'
+                    : 'text-white/75'
               }`}
             >
               {check.met ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" aria-hidden="true" />
+                <Check
+                  className={`h-3.5 w-3.5 shrink-0 ${isSettings ? 'text-emerald-600 dark:text-emerald-400' : 'text-emerald-300'}`}
+                  aria-hidden="true"
+                />
               ) : (
-                <Circle className="h-3 w-3 shrink-0 text-white/45" aria-hidden="true" />
+                <Circle
+                  className={`h-3 w-3 shrink-0 ${isSettings ? 'text-muted-foreground/60' : 'text-white/45'}`}
+                  aria-hidden="true"
+                />
               )}
               <span>{check.label}</span>
             </li>

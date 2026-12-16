@@ -4,20 +4,24 @@ import {
   Briefcase, Lock, Webhook
 } from 'lucide-react'
 import { PageHeader } from '@/components/common/PageHeader'
+import { useAuthStore } from '@/stores/authStore'
 import { cn } from '@/utils/cn'
 
 const settingsNav = [
-  { name: 'Profile', href: '/settings/profile', icon: User },
-  { name: 'Security', href: '/settings/security', icon: Shield },
-  { name: 'Notifications', href: '/settings/notifications', icon: Bell },
-  { name: 'AI Preferences', href: '/settings/ai', icon: Brain },
-  { name: 'Workspace', href: '/settings/workspace', icon: Briefcase },
-  { name: 'Webhooks', href: '/settings/webhooks', icon: Webhook },
-  { name: 'Privacy', href: '/settings/privacy', icon: Lock },
+  { name: 'Profile', href: '/settings/profile', icon: User, adminOnly: false },
+  { name: 'Security', href: '/settings/security', icon: Shield, adminOnly: false },
+  { name: 'Notifications', href: '/settings/notifications', icon: Bell, adminOnly: false },
+  { name: 'AI Preferences', href: '/settings/ai', icon: Brain, adminOnly: false },
+  { name: 'Workspace', href: '/settings/workspace', icon: Briefcase, adminOnly: true },
+  { name: 'Webhooks', href: '/settings/webhooks', icon: Webhook, adminOnly: true },
+  { name: 'Privacy', href: '/settings/privacy', icon: Lock, adminOnly: false },
 ]
 
 export function SettingsLayout() {
   const location = useLocation()
+  const userRole = (useAuthStore((s) => s.user?.role) || '').toLowerCase()
+  const isAdmin = userRole === 'admin' || userRole === 'owner' || userRole === 'platform_admin'
+  const visibleNav = settingsNav.filter((item) => !item.adminOnly || isAdmin)
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -28,7 +32,7 @@ export function SettingsLayout() {
 
       {/* Mobile Horizontal Navigation Tabs (< 768px) */}
       <div className="md:hidden border-b border-border bg-card/40 px-4 py-2 overflow-x-auto scrollbar-none flex items-center gap-1.5 flex-nowrap shrink-0">
-        {settingsNav.map((item) => {
+        {visibleNav.map((item) => {
           const isActive = location.pathname.startsWith(item.href)
           const Icon = item.icon
           return (
@@ -53,7 +57,7 @@ export function SettingsLayout() {
         {/* Desktop Sidebar (>= 768px) */}
         <aside className="w-64 flex-shrink-0 border-r border-border overflow-y-auto hidden md:block">
           <nav className="p-4 space-y-1">
-            {settingsNav.map((item) => {
+            {visibleNav.map((item) => {
               const isActive = location.pathname.startsWith(item.href)
               const Icon = item.icon
               return (

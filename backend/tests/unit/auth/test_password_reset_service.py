@@ -12,6 +12,7 @@ from sqlalchemy import select, text
 from backend.core.exceptions.auth import AuthenticationException
 from backend.core.security.password import get_password_hash, verify_password
 from backend.database.engine import get_session_factory
+from backend.database.rls import apply_rls_context
 from backend.models.entities.audit_log import AuditLog
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
@@ -35,6 +36,7 @@ async def create_test_user_fixture():
     rand_hex = uuid.uuid4().hex[:6]
 
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         user = User(
             id=user_id,
             email=unique_email,
@@ -84,6 +86,7 @@ async def create_test_user_fixture():
 async def cleanup_test_user(user_id: uuid.UUID, workspace_id: uuid.UUID):
     session_factory = get_session_factory()
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         await session.execute(text("DELETE FROM user_sessions WHERE user_id = :uid"), {"uid": user_id})
         await session.execute(text("DELETE FROM password_recovery_otps WHERE user_id = :uid"), {"uid": user_id})
         await session.execute(text("DELETE FROM audit_logs WHERE user_id = :uid"), {"uid": user_id})
@@ -106,6 +109,7 @@ async def test_request_otp_success_dispatches_email():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -119,6 +123,7 @@ async def test_request_otp_success_dispatches_email():
                 assert raw_otp.isdigit()
 
             # Check DB for OTP entry
+            await apply_rls_context(session, bypass=True)
             stmt = select(PasswordRecoveryOTP).where(PasswordRecoveryOTP.user_id == user["id"])
             res = await session.execute(stmt)
             otp = res.scalars().first()
@@ -146,6 +151,7 @@ async def test_request_otp_success_dispatches_email():
 async def test_request_otp_unknown_email_generic_response_dummy_processing():
     session_factory = get_session_factory()
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         service = PasswordResetService(session)
         unknown_email = f"unknown_{uuid.uuid4().hex[:8]}@example.com"
 
@@ -159,6 +165,7 @@ async def test_request_otp_cooldown_and_velocity_limits_on_email_hash():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -182,6 +189,7 @@ async def test_verify_otp_valid_returns_reset_token():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -196,6 +204,7 @@ async def test_verify_otp_valid_returns_reset_token():
             assert len(reset_token) >= 32
 
             # Check user entity has reset token hash
+            await apply_rls_context(session, bypass=True)
             user_stmt = select(User).where(User.id == user["id"])
             user_res = await session.execute(user_stmt)
             u = user_res.scalar_one()
@@ -219,6 +228,7 @@ async def test_verify_otp_invalid_increments_attempts():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -230,6 +240,7 @@ async def test_verify_otp_invalid_increments_attempts():
                 await service.verify_recovery_code(user["email"], "000000")
 
             # Check attempt count incremented
+            await apply_rls_context(session, bypass=True)
             otp_stmt = select(PasswordRecoveryOTP).where(PasswordRecoveryOTP.user_id == user["id"])
             res = await session.execute(otp_stmt)
             otp = res.scalars().first()
@@ -244,6 +255,7 @@ async def test_verify_otp_max_attempts_invalidates_code():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -261,6 +273,7 @@ async def test_verify_otp_max_attempts_invalidates_code():
                 await service.verify_recovery_code(user["email"], "000000")
             assert exc_info.value.status_code == 429
 
+            await apply_rls_context(session, bypass=True)
             otp_stmt = select(PasswordRecoveryOTP).where(PasswordRecoveryOTP.user_id == user["id"])
             res = await session.execute(otp_stmt)
             otp = res.scalars().first()
@@ -275,6 +288,7 @@ async def test_complete_reset_valid_token_updates_password_revokes_sessions():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()
@@ -289,6 +303,7 @@ async def test_complete_reset_valid_token_updates_password_revokes_sessions():
             await service.complete_password_reset(user["email"], reset_token, new_password)
 
             # Verify password changed
+            await apply_rls_context(session, bypass=True)
             user_stmt = select(User).where(User.id == user["id"])
             user_res = await session.execute(user_stmt)
             u = user_res.scalar_one()
@@ -320,6 +335,7 @@ async def test_complete_reset_invalid_or_consumed_token_fails():
     session_factory = get_session_factory()
     try:
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             service = PasswordResetService(session)
 
             mock_provider = AsyncMock()

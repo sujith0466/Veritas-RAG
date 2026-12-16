@@ -195,7 +195,15 @@ async def get_workspace_usage(
     """Fetch real durable workspace token and query usage metrics."""
     user_role = Role.from_str(auth.role) if isinstance(auth.role, str) else auth.role
     is_platform_role = user_role in (Role.PLATFORM_ADMIN, Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR)
-    if not is_platform_role:
+    if is_platform_role:
+        from backend.core.dependencies.auth import verify_platform_role_db
+
+        await verify_platform_role_db(
+            session,
+            auth,
+            (Role.PLATFORM_ADMIN, Role.PLATFORM_SUPPORT, Role.PLATFORM_AUDITOR),
+        )
+    else:
         member = await get_workspace_member_or_raise(workspace_id, auth, session)
         member_role = (member.role or "").strip().upper() if member else ""
         if member_role not in ("OWNER", "ADMIN"):

@@ -30,7 +30,7 @@ class LoginResponse(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     """Forgot password request payload."""
-    email: str
+    email: str = Field(min_length=3, max_length=320)
 
 class ResetPasswordRequest(BaseModel):
     """Reset password request payload."""
@@ -44,8 +44,8 @@ class ResetPasswordRequest(BaseModel):
 
 class VerifyOTPRequest(BaseModel):
     """Verify OTP request payload."""
-    email: str
-    otp: str = Field(min_length=6, max_length=6)
+    email: str = Field(min_length=3, max_length=320)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
 
 class PasswordResetVerifyResponse(BaseModel):
     """Password reset OTP verification response payload."""
@@ -65,8 +65,8 @@ class PasswordResetCompleteRequest(BaseModel):
 
 class ResetPasswordOTPRequest(BaseModel):
     """Reset password via OTP request payload."""
-    email: str
-    otp: str = Field(min_length=6, max_length=6)
+    email: str = Field(min_length=3, max_length=320)
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     new_password: str = Field(min_length=8)
 
     @field_validator("new_password")

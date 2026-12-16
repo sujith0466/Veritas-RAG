@@ -476,7 +476,7 @@ async def switch_workspace(
             httponly=True,
             secure=settings.security.cookie_secure,
             samesite="strict",
-            path="/api/v1/auth/refresh",
+            path="/api/v1/auth",
         )
 
         return SwitchWorkspaceResponse(
@@ -1290,6 +1290,7 @@ async def get_workspace_settings_history(
     workspace_id: uuid.UUID,
     limit: int = Query(50, ge=1, le=100),
     current_user: UserContext = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
     settings_service: WorkspaceSettingsService = Depends(get_workspace_settings_service),
 ) -> WorkspaceSettingsHistoryResponse:
     """Retrieve version history snapshots for workspace settings."""
@@ -1379,6 +1380,7 @@ async def stage_branding_preview(
     workspace_id: uuid.UUID,
     request: WorkspaceBrandingPreviewRequest,
     current_user: UserContext = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
     settings_service: WorkspaceSettingsService = Depends(get_workspace_settings_service),
 ) -> WorkspaceBrandingResponse:
     """Stage draft branding configuration in Redis without affecting production."""
@@ -1520,6 +1522,7 @@ async def diff_workspace_branding(
     from_version: int = Query(..., ge=1, description="Source historical version"),
     to_version: int = Query(..., ge=1, description="Target historical version"),
     current_user: UserContext = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
     settings_service: WorkspaceSettingsService = Depends(get_workspace_settings_service),
 ) -> WorkspaceBrandingDiffResponse:
     """Compare branding properties across two historical snapshots."""

@@ -63,10 +63,15 @@ def get_engine() -> AsyncEngine:
         from sqlalchemy.pool import NullPool
         engine_kwargs["poolclass"] = NullPool
     elif "sqlite" not in url:
+        # When PgBouncer transaction pooling is active, allow higher app-side overflow
+        # so concurrent burst requests do not starve on QueuePool while PgBouncer
+        # keeps actual PostgreSQL server connections bounded.
+        eff_pool_size = max(settings.pool_size, 15) if settings.use_pgbouncer else settings.pool_size
+        eff_max_overflow = max(settings.max_overflow, 35) if settings.use_pgbouncer else settings.max_overflow
         engine_kwargs.update(
             {
-                "pool_size": settings.pool_size,
-                "max_overflow": settings.max_overflow,
+                "pool_size": eff_pool_size,
+                "max_overflow": eff_max_overflow,
                 "pool_timeout": settings.pool_timeout,
                 "pool_recycle": settings.pool_recycle,
             }

@@ -308,8 +308,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   resetWorkspaceResolution: () => {
     set({
+      workspaces: [],
       currentWorkspace: null,
       isResolvingWorkspace: false,
+      error: null,
     });
   },
 

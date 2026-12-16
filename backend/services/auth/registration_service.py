@@ -3,6 +3,7 @@
 Handles user registration logic, password hashing, and token generation.
 """
 
+import asyncio
 import hashlib
 import secrets
 
@@ -47,8 +48,8 @@ class RegistrationService:
             logger.info("Registration attempt for existing email. Swallowing to prevent enumeration.", email=email_normalized)
             return
 
-        # 2. Hash password
-        hashed_password = get_password_hash(request.password)
+        # 2. Hash password off the event loop to avoid blocking concurrent requests
+        hashed_password = await asyncio.to_thread(get_password_hash, request.password)
 
         # 3. Generate raw verification token
         raw_token = secrets.token_urlsafe(32)

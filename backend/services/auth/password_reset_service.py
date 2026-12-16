@@ -22,6 +22,7 @@ import structlog
 from backend.cache.client import get_redis_client
 from backend.core.exceptions.auth import AuthenticationException
 from backend.core.security.password import get_password_hash
+from backend.database.rls import apply_rls_context
 from backend.models.entities.audit_log import AuditLog
 from backend.models.entities.password_otp import PasswordRecoveryOTP
 from backend.models.entities.user import User
@@ -71,8 +72,9 @@ class PasswordResetService:
         caller_context: dict | None = None,
     ) -> tuple[str, str]:
         """Internal shared authoritative core to update password, rotate/revoke sessions, and invalidate workspace access tokens."""
+        await apply_rls_context(self.session, bypass=True)
         now = datetime.datetime.now(datetime.UTC)
-        user.hashed_password = get_password_hash(new_password)
+        user.hashed_password = await asyncio.to_thread(get_password_hash, new_password)
         user.password_changed_at = now
 
         # Clear reset tokens
@@ -114,6 +116,7 @@ class PasswordResetService:
             new_access_token, new_raw_refresh, resolved_family_id = await jwt_service.issue_tokens(
                 user=user,
                 session=self.session,
+                workspace_id=(caller_context or {}).get("workspace_id"),
                 family_id=caller_family_id,
             )
 
@@ -246,7 +249,6 @@ class PasswordResetService:
         # Dispatch in-app security notification post-commit
         if user.tenant_id:
             try:
-                from backend.database.rls import apply_rls_context
                 from backend.services.notification.notification_service import NotificationService
                 from backend.models.entities.notification import NotificationCategory, NotificationSeverity
 
@@ -585,8 +587,12 @@ class PasswordResetService:
         await self.session.commit()
 
         email_provider = get_email_provider()
-        await email_provider.send_otp_email(email_normalized, raw_otp)
-        logger.info("Password recovery code dispatched", user_id=str(user.id))
+        try:
+            await email_provider.send_otp_email(email_normalized, raw_otp)
+            logger.info("Password recovery code dispatched", user_id=str(user.id))
+        except Exception as exc:
+            # Suppress dispatch errors to prevent HTTP 500 account enumeration oracle
+            logger.warning("Failed to dispatch password recovery code email", user_id=str(user.id), error=str(exc))
 
     async def request_otp(self, email: str) -> None:
         """Backward-compatible alias for request_recovery_code."""
@@ -597,6 +603,7 @@ class PasswordResetService:
             select(PasswordRecoveryOTP)
             .where(
                 PasswordRecoveryOTP.user_id == user_id,
+                PasswordRecoveryOTP.channel == "EMAIL",
                 PasswordRecoveryOTP.is_used.is_(False),
                 PasswordRecoveryOTP.is_invalidated.is_(False),
             )
@@ -794,7 +801,7 @@ class PasswordResetService:
         Verifies current password, enforces password reuse policy, updates password,
         and executes Session Policy B rotation.
         """
-        user = await self.user_repo.get_by_id(user_id)
+        user = await self.user_repo.get_by_id(user_id, for_update=True)
         if not user or not user.is_active or user.is_deleted:
             raise AuthenticationException("User account is inactive or not found")
 
@@ -802,11 +809,11 @@ class PasswordResetService:
             raise AuthenticationException("Account has no local password configured. Please use SSO.")
 
         from backend.core.security.password import verify_password
-        if not verify_password(current_password, user.hashed_password):
+        if not await asyncio.to_thread(verify_password, current_password, user.hashed_password):
             logger.warning("Invalid current password attempt", user_id=str(user.id))
             raise AuthenticationException("Incorrect current password.")
 
-        if verify_password(new_password, user.hashed_password):
+        if await asyncio.to_thread(verify_password, new_password, user.hashed_password):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="New password cannot be the same as current password.",
@@ -830,6 +837,7 @@ class PasswordResetService:
 
         Enforces cooldown (60s) and velocity limits (max 3 per 15 min) in Redis on user_id.
         """
+        await apply_rls_context(self.session, bypass=True)
         user = await self.user_repo.get_by_id(user_id)
         if not user or not user.is_active or user.is_deleted:
             raise AuthenticationException("User account is inactive or not found")
@@ -895,8 +903,11 @@ class PasswordResetService:
         await self.session.commit()
 
         email_provider = get_email_provider()
-        await email_provider.send_security_code_email(user.email, raw_code)
-        logger.info("Password change security code dispatched", user_id=str(user.id))
+        try:
+            await email_provider.send_security_code_email(user.email, raw_code)
+            logger.info("Password change security code dispatched", user_id=str(user.id))
+        except Exception as exc:
+            logger.warning("Failed to dispatch password change security code email", user_id=str(user.id), error=str(exc))
 
     async def verify_security_code(self, user_id: uuid.UUID, raw_code: str) -> str:
         """Verifies the 6-digit security code and issues a single-use change token.
@@ -904,6 +915,7 @@ class PasswordResetService:
         Returns:
             The raw 256-bit URL-safe change_token valid for 15 minutes.
         """
+        await apply_rls_context(self.session, bypass=True)
         user = await self.user_repo.get_by_id(user_id)
         if not user or not user.is_active or user.is_deleted:
             raise AuthenticationException("User account is inactive or not found")
@@ -1019,6 +1031,7 @@ class PasswordResetService:
     ) -> tuple[str, str]:
         """Validates change_token and updates password for authenticated user (Path B)."""
         try:
+            await apply_rls_context(self.session, bypass=True)
             user = await self.user_repo.get_by_id(user_id, for_update=True)
             if not user or not user.is_active or user.is_deleted:
                 raise AuthenticationException("Invalid, expired, or previously consumed credential")
@@ -1049,7 +1062,7 @@ class PasswordResetService:
 
             from backend.core.security.password import verify_password
             if user.hashed_password and isinstance(user.hashed_password, str):
-                if verify_password(new_password, user.hashed_password):
+                if await asyncio.to_thread(verify_password, new_password, user.hashed_password):
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="New password cannot be the same as current password.",

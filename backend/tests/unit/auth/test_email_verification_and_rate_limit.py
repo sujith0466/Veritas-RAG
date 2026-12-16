@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
+from backend.database.rls import apply_rls_context
 
 from backend.core.exceptions.auth import AuthenticationException
 from backend.database.engine import get_session_factory
@@ -101,6 +102,7 @@ async def test_register_rate_limit_enforces_429_and_verify_endpoint_with_mocked_
             # Also verify /api/v1/auth/verify lifecycle for first registered user
             session_factory = get_session_factory()
             async with session_factory() as session:
+                await apply_rls_context(session, bypass=True)
                 token = await EmailVerificationService(session).generate_and_store_token(first_email)
                 assert token
 
@@ -108,5 +110,6 @@ async def test_register_rate_limit_enforces_429_and_verify_endpoint_with_mocked_
             assert v_res.status_code == 200
 
             async with session_factory() as session:
+                await apply_rls_context(session, bypass=True)
                 db_user = (await session.execute(select(User).where(User.email == first_email))).scalar_one()
                 assert db_user.is_verified is True

@@ -7,22 +7,8 @@ import re
 import bcrypt
 
 MAX_BCRYPT_BYTES = 72
+BCRYPT_ROUNDS = 12
 _PASSWORD_SPECIAL_RE = re.compile(r"[!@#$%^&*(),.?\":{}|<>\-_\+=\[\]\\/;'~`]")
-
-if not hasattr(bcrypt, "__about__"):
-    class About:
-        __version__ = bcrypt.__version__
-    bcrypt.__about__ = About
-
-# Passlib bug workaround for python 3.12+ and bcrypt 4.1+
-_orig_hashpw = bcrypt.hashpw
-def _patched_hashpw(password, salt):
-    return _orig_hashpw(password[:72], salt)
-bcrypt.hashpw = _patched_hashpw
-
-from passlib.context import CryptContext
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 def validate_password_strength(password: str) -> str:
@@ -43,16 +29,21 @@ def validate_password_strength(password: str) -> str:
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a plain password against a hashed password."""
+    """Verify a plain password against a hashed password using constant-time bcrypt."""
     if not plain_password or not hashed_password:
         return False
-    if len(plain_password.encode("utf-8")) > MAX_BCRYPT_BYTES:
+    plain_bytes = plain_password.encode("utf-8")
+    if len(plain_bytes) > MAX_BCRYPT_BYTES:
         return False
-    return pwd_context.verify(plain_password, hashed_password)
+    try:
+        return bcrypt.checkpw(plain_bytes, hashed_password.encode("utf-8"))
+    except (ValueError, TypeError):
+        return False
 
 
 def get_password_hash(password: str) -> str:
-    """Hash a password using bcrypt."""
-    if len(password.encode("utf-8")) > MAX_BCRYPT_BYTES:
+    """Hash a password using bcrypt (cost factor 12) with a unique CSPRNG salt."""
+    pw_bytes = password.encode("utf-8")
+    if len(pw_bytes) > MAX_BCRYPT_BYTES:
         raise ValueError("Password exceeds maximum length of 72 bytes.")
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(pw_bytes, bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")

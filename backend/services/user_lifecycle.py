@@ -117,7 +117,8 @@ class UserLifecycleService:
         if not password:
             raise ReauthenticationFailedException("Password re-authentication is required to deactivate account.")
 
-        if not verify_password(password, user.hashed_password):
+        import asyncio
+        if not await asyncio.to_thread(verify_password, password, user.hashed_password):
             logger.warning("Failed deactivation password attempt", user_id=str(user.id))
             raise ReauthenticationFailedException("Invalid password. Re-authentication failed.")
 

@@ -7,7 +7,7 @@ export const EditWorkspace: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { workspaces, currentWorkspace, updateWorkspace, isLoading, error } = useWorkspaceStore();
   
-  const workspace = workspaces.find(w => w.slug === slug) || currentWorkspace;
+  const workspace = slug ? workspaces.find(w => w.slug === slug) : currentWorkspace;
 
   const [name, setName] = useState(workspace?.name || '');
   const [description, setDescription] = useState('');

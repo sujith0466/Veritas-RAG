@@ -11,7 +11,7 @@ import time
 from typing import TYPE_CHECKING, Any
 import weakref
 
-from redis.asyncio import ConnectionPool, Redis
+from redis.asyncio import BlockingConnectionPool, ConnectionPool, Redis
 from redis.exceptions import ConnectionError, TimeoutError
 import structlog
 
@@ -61,9 +61,10 @@ def get_redis_pool() -> ConnectionPool[Any]:
         ExponentialBackoff(cap=float(settings.redis.retry_backoff_max), base=0.1),
         retries=settings.redis.retry_attempts,
     )
-    pool = ConnectionPool.from_url(
+    pool = BlockingConnectionPool.from_url(
         url,
         max_connections=settings.redis.max_connections,
+        timeout=float(settings.redis.socket_timeout),
         socket_timeout=settings.redis.socket_timeout,
         socket_connect_timeout=min(2.0, float(settings.redis.socket_timeout)),
         retry_on_timeout=True,

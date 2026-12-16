@@ -44,7 +44,7 @@ describe('ResetPasswordPage', () => {
     fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'password123' } })
     fireEvent.click(screen.getByRole('button', { name: /reset password/i }))
 
-    expect(await screen.findByText(/uppercase, lowercase, number, and special character/i)).toBeInTheDocument()
+    expect(await screen.findByText(/uppercase letter/i)).toBeInTheDocument()
     expect(authService.resetPassword).not.toHaveBeenCalled()
   })
 

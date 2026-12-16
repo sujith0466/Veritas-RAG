@@ -38,6 +38,7 @@ DEFAULT_BATCH_SIZE = 25
 async def _replay_document_cleanup(tenant_id: str, document_id: str) -> None:
     """Idempotently delete Qdrant vectors and object storage prefix for a document."""
     from backend.database.engine import get_session_factory
+    from backend.database.rls import rls_context_scope
     from backend.document.storage.factory import StorageProviderFactory
     from backend.modules.vector.services.vector_service import VectorStorageService
 
@@ -45,13 +46,14 @@ async def _replay_document_cleanup(tenant_id: str, document_id: str) -> None:
     storage = StorageProviderFactory.get_provider()
     await storage.delete_prefix(f"documents/{tenant_id}/{doc_uuid}")
 
-    session_factory = get_session_factory()
-    async with session_factory() as session:
-        vector_service = VectorStorageService(session=session)
-        await vector_service.delete_document_points(
-            document_id=doc_uuid, tenant_id=str(tenant_id)
-        )
-        await session.commit()
+    with rls_context_scope(tenant_id=str(tenant_id)):
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            vector_service = VectorStorageService(session=session)
+            await vector_service.delete_document_points(
+                document_id=doc_uuid, tenant_id=str(tenant_id)
+            )
+            await session.commit()
 
 
 def _parse_dlq_item(raw: str | bytes) -> dict:

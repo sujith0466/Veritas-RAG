@@ -73,6 +73,9 @@ async def list_audit_logs(
 
     # 3. Platform Diagnostic Access (Auditor or Platform Admin with ticket)
     if user_role in (Role.PLATFORM_AUDITOR, Role.PLATFORM_ADMIN):
+        from backend.core.dependencies.auth import verify_platform_role_db
+
+        await verify_platform_role_db(session, auth, (Role.PLATFORM_ADMIN, Role.PLATFORM_AUDITOR))
         raw_ticket = request.headers.get("X-Justification-Ticket-ID")
         ticket_id = validate_diagnostic_ticket(raw_ticket)
 
@@ -196,6 +199,10 @@ async def inspect_platform_audit_logs(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only platform diagnostic roles can access this endpoint.",
         )
+
+    from backend.core.dependencies.auth import verify_platform_role_db
+
+    await verify_platform_role_db(session, auth, (Role.PLATFORM_ADMIN, Role.PLATFORM_AUDITOR))
 
     raw_ticket = request.headers.get("X-Justification-Ticket-ID")
     ticket_id = validate_diagnostic_ticket(raw_ticket)

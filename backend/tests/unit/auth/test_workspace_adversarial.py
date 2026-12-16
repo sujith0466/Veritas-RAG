@@ -45,7 +45,7 @@ async def test_workspace_analytics_rbac_and_tenant_isolation():
     from backend.models.entities.workspace_member import MemberStatus, WorkspaceMember
 
     with patch("backend.repositories.workspace_member.WorkspaceMemberRepository.get_membership", new_callable=AsyncMock) as mock_mem:
-        async def _fake_mem(workspace_id, user_id, include_suspended=False, include_deleted=False):
+        async def _fake_mem(workspace_id, user_id, include_suspended=False, include_deleted=False, include_relations=False):
             curr = app.dependency_overrides.get(get_current_user)
             if curr:
                 u = curr()
@@ -205,7 +205,7 @@ async def test_staleness_report_rbac_and_isolation():
 
     transport = ASGITransport(app=app)
     with patch("backend.repositories.workspace_member.WorkspaceMemberRepository.get_membership", new_callable=AsyncMock) as mock_mem:
-        async def _fake_mem(workspace_id, user_id, include_suspended=False, include_deleted=False):
+        async def _fake_mem(workspace_id, user_id, include_suspended=False, include_deleted=False, include_relations=False):
             curr = app.dependency_overrides.get(get_current_user)
             if curr:
                 u = curr()

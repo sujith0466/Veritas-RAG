@@ -1,5 +1,43 @@
 import { z } from 'zod'
 
+export const MAX_BCRYPT_BYTES = 72
+export const PASSWORD_SPECIAL_REGEX = /[!@#$%^&*(),.?":{}|<>\-_\+=\[\]\\/;'~`]/
+
+export function validatePasswordPolicy(password: string): string | null {
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters long.'
+  }
+  if (new TextEncoder().encode(password).length > MAX_BCRYPT_BYTES) {
+    return 'Password must not exceed 72 bytes.'
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain at least one uppercase letter.'
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain at least one lowercase letter.'
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain at least one number.'
+  }
+  if (!PASSWORD_SPECIAL_REGEX.test(password)) {
+    return 'Password must contain at least one special character.'
+  }
+  return null
+}
+
+export function extractApiErrorMessage(err: any, fallback: string): string {
+  const detailErrs = err?.detail?.errors ?? err?.response?.data?.error?.detail?.errors
+  if (Array.isArray(detailErrs) && detailErrs.length > 0 && detailErrs[0]?.message) {
+    return String(detailErrs[0].message)
+  }
+  return (
+    err?.response?.data?.detail ||
+    err?.response?.data?.error?.message ||
+    err?.message ||
+    fallback
+  )
+}
+
 export const emailSchema = z
   .string()
   .min(1, 'Email is required')
@@ -11,6 +49,10 @@ export const passwordSchema = z
   .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
   .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
   .regex(/[0-9]/, 'Password must contain at least one number')
+  .regex(PASSWORD_SPECIAL_REGEX, 'Password must contain at least one special character')
+  .refine((val) => new TextEncoder().encode(val).length <= MAX_BCRYPT_BYTES, {
+    message: 'Password must not exceed 72 bytes',
+  })
 
 export const loginSchema = z.object({
   email: emailSchema,

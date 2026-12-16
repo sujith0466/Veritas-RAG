@@ -170,18 +170,37 @@ apiClient.interceptors.response.use(
     // 1. Handle 401 — attempt token refresh (only once, never retried via gateway retry)
     const status = error.response ? error.response.status : 0
     if (status === 401) {
-      if (originalRequest.url?.includes('/auth/refresh')) {
+      const reqUrl = originalRequest.url ?? ''
+      const apiError = error.response?.data?.error
+        ? new ApiError(
+            error.response.data.error.message,
+            error.response.data.error.code,
+            401,
+            error.response.data.error.request_id ?? 'unknown',
+            error.response.data.error.detail as Record<string, unknown> | undefined,
+          )
+        : new ApiError('Authentication required', 'UNAUTHORIZED', 401, 'unknown')
+
+      if (reqUrl.includes('/auth/refresh')) {
         notifySessionExpiredOnce()
         useAuthStore.getState().clearAuth()
-        const apiError = error.response?.data?.error
-          ? new ApiError(
-              error.response.data.error.message,
-              error.response.data.error.code,
-              401,
-              error.response.data.error.request_id ?? 'unknown',
-              error.response.data.error.detail as Record<string, unknown> | undefined,
-            )
-          : new ApiError('Authentication required', 'UNAUTHORIZED', 401, 'unknown')
+        return Promise.reject(apiError)
+      }
+
+      const isPublicAuthEndpoint = [
+        '/auth/login',
+        '/auth/register',
+        '/auth/forgot-password',
+        '/auth/reset-password',
+        '/auth/password-reset/',
+        '/auth/password/otp/',
+      ].some((path) => reqUrl.includes(path))
+
+      const isCredentialVerifyFailure =
+        (reqUrl.includes('/auth/change-password/verify-code') || reqUrl.endsWith('/auth/change-password')) &&
+        /incorrect current password|invalid or expired security code/i.test(apiError.message)
+
+      if (isPublicAuthEndpoint || isCredentialVerifyFailure) {
         return Promise.reject(apiError)
       }
 

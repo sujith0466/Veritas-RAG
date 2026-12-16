@@ -77,8 +77,11 @@ async def list_workspace_members(
             detail="Platform auditor role is prohibited from accessing member lists.",
         )
 
-    # 2. Platform Support: Ticket enforcement and fail-closed audit logging
+    # 2. Platform Support: Live DB check, ticket enforcement and fail-closed audit logging
     if user_role == Role.PLATFORM_SUPPORT:
+        from backend.core.dependencies.auth import verify_platform_role_db
+
+        await verify_platform_role_db(session, current_user, (Role.PLATFORM_SUPPORT,))
         raw_ticket = request.headers.get("X-Justification-Ticket-ID")
         ticket_id = validate_diagnostic_ticket(raw_ticket)
         await record_diagnostic_access(

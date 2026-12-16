@@ -197,13 +197,18 @@ async def get_my_active_join_code(
             detail="Email verification required to retrieve join code.",
         )
     user_role = Role.from_str(str(current_user.role))
-    if current_user.demo_simulated and user_role not in (Role.ADMIN, Role.PLATFORM_ADMIN, Role.OWNER):
+    if current_user.demo_simulated and user_role not in (Role.ADMIN, Role.OWNER):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only workspace OWNER or ADMIN can retrieve creator join codes.",
         )
     try:
-        is_platform_admin = user_role == Role.PLATFORM_ADMIN
+        is_platform_admin = False
+        if user_role == Role.PLATFORM_ADMIN:
+            from backend.core.dependencies.auth import verify_platform_admin_db
+
+            await verify_platform_admin_db(session, current_user)
+            is_platform_admin = True
         code, plaintext = await service.get_creator_join_code(
             session=session,
             workspace_id=workspace_id,

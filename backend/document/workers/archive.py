@@ -9,6 +9,7 @@ import uuid
 
 import structlog
 
+from backend.database.rls import rls_context_scope
 from backend.database.session import get_session_factory
 from backend.modules.vector.services.vector_service import VectorStorageService
 from backend.tasks.celery_app import celery_app
@@ -27,25 +28,26 @@ def remove_archived_document_vectors_job(self, document_id: str, tenant_id: str)
         log = logger.bind(document_id=document_id, tenant_id=tenant_id)
         log.info("Starting archive vector cleanup job")
 
-        async with get_session_factory()() as session:
-            vector_service = VectorStorageService(session=session)
+        with rls_context_scope(tenant_id=str(tenant_id)):
+            async with get_session_factory()() as session:
+                vector_service = VectorStorageService(session=session)
 
-            try:
-                deleted_count = await vector_service.remove_archived_document_vectors(
-                    document_id=document_id,
-                    tenant_id=tenant_id
-                )
-                await session.commit()
                 try:
-                    from backend.modules.retrieval.api.dependencies import get_sparse_index_manager
-                    await get_sparse_index_manager().invalidate_index(tenant_id)
-                except Exception as bm25_exc:
-                    log.warning("Failed to invalidate BM25 index after archive cleanup", error=str(bm25_exc))
-                log.info("Finished archive vector cleanup job", deleted_count=deleted_count)
-                return {"status": "success", "deleted_ops": deleted_count}
-            except Exception as e:
-                log.error("Archive vector cleanup failed", error=str(e))
-                raise e
+                    deleted_count = await vector_service.remove_archived_document_vectors(
+                        document_id=document_id,
+                        tenant_id=tenant_id
+                    )
+                    await session.commit()
+                    try:
+                        from backend.modules.retrieval.api.dependencies import get_sparse_index_manager
+                        await get_sparse_index_manager().invalidate_index(tenant_id)
+                    except Exception as bm25_exc:
+                        log.warning("Failed to invalidate BM25 index after archive cleanup", error=str(bm25_exc))
+                    log.info("Finished archive vector cleanup job", deleted_count=deleted_count)
+                    return {"status": "success", "deleted_ops": deleted_count}
+                except Exception as e:
+                    log.error("Archive vector cleanup failed", error=str(e))
+                    raise e
 
     try:
         return asyncio.run(_run())
@@ -70,33 +72,34 @@ def restore_archived_document_vectors_job(self, document_id: str, version_id: st
         log = logger.bind(document_id=document_id, version_id=version_id, tenant_id=tenant_id)
         log.info("Starting restore vector sync job")
 
-        async with get_session_factory()() as session:
-            vector_service = VectorStorageService(session=session)
-
-            try:
-                synced_count = await vector_service.sync_document_vectors(
-                    document_id=uuid.UUID(document_id),
-                    document_version_id=uuid.UUID(version_id),
-                    tenant_id=tenant_id
-                )
-                from backend.document.models.document import Document
-                from backend.document.models.status import DocumentStatus
-                doc = await session.get(Document, uuid.UUID(document_id))
-                if doc and str(doc.tenant_id) == str(tenant_id) and doc.status != DocumentStatus.READY.value:
-                    doc.status = DocumentStatus.READY.value
-                    await session.commit()
+        with rls_context_scope(tenant_id=str(tenant_id)):
+            async with get_session_factory()() as session:
+                vector_service = VectorStorageService(session=session)
 
                 try:
-                    from backend.modules.retrieval.api.dependencies import get_sparse_index_manager
-                    await get_sparse_index_manager().invalidate_index(tenant_id)
-                except Exception as bm25_err:
-                    log.warning("Failed to invalidate BM25 after restore", error=str(bm25_err))
+                    synced_count = await vector_service.sync_document_vectors(
+                        document_id=uuid.UUID(document_id),
+                        document_version_id=uuid.UUID(version_id),
+                        tenant_id=tenant_id
+                    )
+                    from backend.document.models.document import Document
+                    from backend.document.models.status import DocumentStatus
+                    doc = await session.get(Document, uuid.UUID(document_id))
+                    if doc and str(doc.tenant_id) == str(tenant_id) and doc.status != DocumentStatus.READY.value:
+                        doc.status = DocumentStatus.READY.value
+                        await session.commit()
 
-                log.info("Finished restore vector sync job and transitioned document to READY", synced_count=synced_count)
-                return {"status": "success", "synced_ops": synced_count}
-            except Exception as e:
-                log.error("Restore vector sync failed", error=str(e))
-                raise e
+                    try:
+                        from backend.modules.retrieval.api.dependencies import get_sparse_index_manager
+                        await get_sparse_index_manager().invalidate_index(tenant_id)
+                    except Exception as bm25_err:
+                        log.warning("Failed to invalidate BM25 after restore", error=str(bm25_err))
+
+                    log.info("Finished restore vector sync job and transitioned document to READY", synced_count=synced_count)
+                    return {"status": "success", "synced_ops": synced_count}
+                except Exception as e:
+                    log.error("Restore vector sync failed", error=str(e))
+                    raise e
 
     try:
         return asyncio.run(_run())
@@ -109,13 +112,14 @@ def restore_archived_document_vectors_job(self, document_id: str, version_id: st
         if hasattr(self, "request") and self.request.retries >= self.max_retries:
             # Mark document as FAILED so failure is observable
             async def _mark_failed():
-                async with get_session_factory()() as session:
-                    from backend.document.models.document import Document
-                    from backend.document.models.status import DocumentStatus
-                    doc = await session.get(Document, uuid.UUID(document_id))
-                    if doc:
-                        doc.status = DocumentStatus.FAILED.value
-                        await session.commit()
+                with rls_context_scope(tenant_id=str(tenant_id)):
+                    async with get_session_factory()() as session:
+                        from backend.document.models.document import Document
+                        from backend.document.models.status import DocumentStatus
+                        doc = await session.get(Document, uuid.UUID(document_id))
+                        if doc:
+                            doc.status = DocumentStatus.FAILED.value
+                            await session.commit()
             try:
                 asyncio.run(_mark_failed())
             except Exception as mark_err:

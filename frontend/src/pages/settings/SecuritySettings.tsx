@@ -4,6 +4,7 @@ import { useToast } from '@/hooks/useToast'
 import { useAuthStore } from '@/stores/authStore'
 import { authService } from '@/services/auth/authService'
 import { PasswordStrength } from '@/components/auth/PasswordStrength'
+import { extractApiErrorMessage, validatePasswordPolicy } from '@/utils/validators'
 import {
   Lock,
   Mail,
@@ -112,8 +113,9 @@ export function SecuritySettings() {
       return
     }
 
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    const policyError = validatePasswordPolicy(newPassword)
+    if (policyError) {
+      setError(policyError)
       return
     }
 
@@ -148,11 +150,7 @@ export function SecuritySettings() {
         type: 'success',
       })
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.detail ||
-        err?.response?.data?.error?.message ||
-        err?.message ||
-        'Failed to change password. Please check your current password.'
+      const msg = extractApiErrorMessage(err, 'Failed to change password. Please check your current password.')
       setError(msg)
       toast({ title: 'Password Change Failed', message: msg, type: 'error' })
     } finally {
@@ -270,13 +268,18 @@ export function SecuritySettings() {
   // ═══════════════════════════════════════════════════════════════════════════
   const handleSubmitPathB = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!changeToken) {
+      setError('Security verification expired. Please request a new security code.')
+      return
+    }
     if (!newPassword || !confirmPassword) {
       setError('Please fill in both password fields.')
       return
     }
 
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    const policyError = validatePasswordPolicy(newPassword)
+    if (policyError) {
+      setError(policyError)
       return
     }
 
@@ -310,11 +313,7 @@ export function SecuritySettings() {
         type: 'success',
       })
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.detail ||
-        err?.response?.data?.error?.message ||
-        err?.message ||
-        'Failed to update password.'
+      const msg = extractApiErrorMessage(err, 'Failed to update password.')
       setError(msg)
       toast({ title: 'Update Failed', message: msg, type: 'error' })
     } finally {
@@ -453,7 +452,7 @@ export function SecuritySettings() {
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  <PasswordStrength password={newPassword} />
+                  <PasswordStrength password={newPassword} variant="settings" />
                 </div>
 
                 {/* Confirm New Password Field */}
@@ -480,6 +479,11 @@ export function SecuritySettings() {
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  {confirmPassword.length > 0 && newPassword !== confirmPassword && (
+                    <p className="text-xs text-destructive" role="alert">
+                      Passwords do not match.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -492,7 +496,7 @@ export function SecuritySettings() {
                     !currentPassword ||
                     !newPassword ||
                     !confirmPassword ||
-                    newPassword.length < 8 ||
+                    validatePasswordPolicy(newPassword) !== null ||
                     newPassword !== confirmPassword ||
                     newPassword === currentPassword
                   }
@@ -642,7 +646,7 @@ export function SecuritySettings() {
                       {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  <PasswordStrength password={newPassword} />
+                  <PasswordStrength password={newPassword} variant="settings" />
                 </div>
 
                 {/* Confirm New Password Field */}
@@ -669,6 +673,11 @@ export function SecuritySettings() {
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  {confirmPassword.length > 0 && newPassword !== confirmPassword && (
+                    <p className="text-xs text-destructive" role="alert">
+                      Passwords do not match.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -678,9 +687,10 @@ export function SecuritySettings() {
                   isLoading={isLoading}
                   disabled={
                     isLoading ||
+                    !changeToken ||
                     !newPassword ||
                     !confirmPassword ||
-                    newPassword.length < 8 ||
+                    validatePasswordPolicy(newPassword) !== null ||
                     newPassword !== confirmPassword
                   }
                 >

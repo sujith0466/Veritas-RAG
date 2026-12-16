@@ -350,6 +350,7 @@ class JWTService:
                 full_name=None,
                 organization_name=None,
                 exp=int(raw_claims.get("exp", 0)),
+                iat=int(raw_claims["iat"]) if raw_claims.get("iat") is not None else None,
                 jti=jti,
                 aud=raw_claims.get("aud"),
                 iss=raw_claims.get("iss"),

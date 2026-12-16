@@ -18,6 +18,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from backend.database.engine import get_session_factory
+from backend.database.rls import apply_rls_context
 from backend.main import create_app
 from backend.models.entities.user import User
 from backend.models.entities.workspace import Workspace
@@ -48,6 +49,7 @@ async def setup_verified_user(client: AsyncClient, email: str, password: str) ->
 
     session_factory = get_session_factory()
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         user.is_verified = True
         await session.commit()

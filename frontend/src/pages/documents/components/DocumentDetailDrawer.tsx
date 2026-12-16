@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { getSafeExternalUrl } from '@/utils/redirect'
 import {
   FileText,
   Globe,
@@ -121,7 +122,7 @@ export function DocumentDetailDrawer({
   if (!documentId) return null
 
   const isWebsite = detail?.source_type === 'website' || !!detail?.source_url
-  const websiteUrl = detail?.final_url || detail?.source_url
+  const websiteUrl = getSafeExternalUrl(detail?.final_url || detail?.source_url)
 
   const getStatusBadge = (status: string) => {
     switch (status) {

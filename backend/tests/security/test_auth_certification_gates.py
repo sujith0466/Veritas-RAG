@@ -23,6 +23,7 @@ from backend.core.permissions.rbac import Role
 from backend.core.security.jwt import JWTService
 from backend.core.security.password import get_password_hash
 from backend.database.engine import get_session_factory
+from backend.database.rls import apply_rls_context
 from backend.main import create_app
 from backend.models.entities.user import User
 from backend.models.entities.workspace import ProvisioningStatus, Workspace, WorkspaceStatus
@@ -35,6 +36,7 @@ async def _seed_verified_user(email: str, role: str = "member", workspace_name: 
     """Seed a verified user and active workspace in the isolated test DB without invoking SMTP."""
     session_factory = get_session_factory()
     async with session_factory() as session:
+        await apply_rls_context(session, bypass=True)
         user_id = uuid.uuid4()
         ws_id = uuid.uuid4()
         slug_suffix = uuid.uuid4().hex[:8]
@@ -451,5 +453,6 @@ async def test_gate_g12_email_verification():
 
         # User is now verified in DB
         async with session_factory() as session:
+            await apply_rls_context(session, bypass=True)
             user_after = (await session.execute(select(User).where(User.email == email))).scalar_one()
             assert user_after.is_verified is True
