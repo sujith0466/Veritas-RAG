@@ -80,7 +80,7 @@ describe('Password Audit Remediation Verification (PWD-02, PWD-03, PWD-11, PWD-1
   })
 
   it('PWD-03: validatePasswordPolicy matches backend rules and extractApiErrorMessage reads 422 detail.errors', () => {
-    expect(validatePasswordPolicy('Sh1!a')).toContain('8 characters')
+    expect(validatePasswordPolicy('tiny')).toContain('8 characters')
     expect(validatePasswordPolicy('A'.repeat(73) + 'a1!')).toContain('72 bytes')
     expect(validatePasswordPolicy('lowercase1!')).toContain('uppercase')
     expect(validatePasswordPolicy('UPPERCASE1!')).toContain('lowercase')
