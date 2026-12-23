@@ -18,7 +18,7 @@ import {
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
 import { cn } from '@/utils/cn'
-import { useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
+import { useDocumentVisible, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 
 interface ArchitectureStep {
   id: string
@@ -178,7 +178,8 @@ function ArchitectureAutoTicker({
   onTick: () => void
 }) {
   const isFastScrolling = useScrollVelocity()
-  const active = !shouldReduceMotion && isInView && !isFastScrolling && !isHovering
+  const isDocVisible = useDocumentVisible()
+  const active = !shouldReduceMotion && isInView && !isFastScrolling && !isHovering && isDocVisible
 
   useEffect(() => {
     if (!active) return
@@ -194,7 +195,8 @@ export function ArchitectureOverview() {
   const [isHovering, setIsHovering] = useState(false)
   const [isInView, setIsInView] = useState(true)
   const shouldReduceMotion = useReducedMotion()
-  const animateActive = !shouldReduceMotion && isInView
+  const isDocVisible = useDocumentVisible()
+  const animateActive = !shouldReduceMotion && isInView && isDocVisible
   const sectionRef = useRef<HTMLElement>(null)
 
   useEffect(() => {

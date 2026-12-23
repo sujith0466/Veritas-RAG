@@ -27,8 +27,10 @@ export function Scene03Security({ smoothProgress, enableMotion, isInView }: Scen
         className="absolute -inset-6 overflow-hidden"
       >
         <img
-          src="/security-vault-enterprise.png"
+          src="/images/landing/security-vault-enterprise.webp"
           alt=""
+          width={1674}
+          height={940}
           loading="lazy"
           decoding="async"
           className="w-full h-full object-cover object-center opacity-[0.80] md:opacity-[0.90] dark:opacity-[0.66] dark:md:opacity-[0.78] select-none contrast-[1.05] saturate-[1.0] brightness-[0.92]"

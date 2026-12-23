@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'framer-motion'
 import { AlertCircle, Search, RefreshCw, CheckCircle2, ShieldAlert } from 'lucide-react'
 import { analyticsService } from '@/services/analyticsService'
+import { useWorkspaceStore } from '@/stores/workspaceStore'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/common/Card'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Button } from '@/components/common/Button'
@@ -17,10 +18,11 @@ interface UnansweredQueriesCardProps {
 
 export function UnansweredQueriesCard({ startTime, endTime }: UnansweredQueriesCardProps) {
   const shouldReduceMotion = useReducedMotion()
+  const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspace?.id)
   const [filterQuery, setFilterQuery] = React.useState('')
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<UnansweredQueryDTO[]>({
-    queryKey: ['unanswered-queries', startTime, endTime],
+    queryKey: ['unanswered-queries', currentWorkspaceId, startTime, endTime],
     queryFn: () => analyticsService.getUnansweredQueries(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })

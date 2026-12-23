@@ -1,7 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { useInView, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
-import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
-import { getLayeredAnchorTop, useLayeredStackLayoutVersion } from '@/pages/landing/components/LayeredSection'
+import { motion, useInView, useReducedMotion, useScroll, useSpring, useTransform } from 'framer-motion'
+import { useDocumentVisible, useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
+import {
+  getLayeredAnchorTop,
+  useLayeredSectionProgress,
+  useLayeredStackLayoutVersion,
+} from '@/pages/landing/components/LayeredSection'
 import { Scene01Platform } from './scenes/Scene01Platform'
 import { Scene02Why } from './scenes/Scene02Why'
 import { Scene03Security } from './scenes/Scene03Security'
@@ -33,10 +37,10 @@ interface SectionCinematicBackgroundProps {
 }
 
 const BG_SPRING_CONFIG = {
-  stiffness: 190,
-  damping: 28,
-  mass: 0.35,
-  restDelta: 0.001,
+  stiffness: 280,
+  damping: 33,
+  mass: 0.95,
+  restDelta: 0.0005,
 }
 
 /**
@@ -51,13 +55,16 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
   const { isDesktop, prefersReducedMotion } = useLayeredViewportPrefs()
   const enableMotion = isDesktop && !shouldReduceMotion && !prefersReducedMotion
   const isInView = useInView(containerRef, { margin: '200px 0px' })
+  const isDocVisible = useDocumentVisible()
+  const isActive = isInView && isDocVisible
 
+  const sharedSectionProgress = useLayeredSectionProgress()
   const { scrollY } = useScroll()
   const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [scrollRange, setScrollRange] = useState<[number, number]>([0, 1200])
 
   useEffect(() => {
-    if (!enableMotion) return
+    if (!enableMotion || sharedSectionProgress) return
 
     const el = containerRef.current
     if (!el) return
@@ -98,31 +105,54 @@ export function SectionCinematicBackground({ variant }: SectionCinematicBackgrou
       resizeObserver?.disconnect()
       window.removeEventListener('resize', scheduleUpdate)
     }
-  }, [enableMotion, stackLayoutVersion])
+  }, [enableMotion, sharedSectionProgress, stackLayoutVersion])
 
   const rawProgress = useTransform(scrollY, scrollRange, [0, 1], { clamp: true })
-  const smoothProgress = useSpring(rawProgress, BG_SPRING_CONFIG)
-  const sceneProps = { smoothProgress, enableMotion, isInView }
+  const localSmoothProgress = useSpring(rawProgress, BG_SPRING_CONFIG)
+  const smoothProgress = sharedSectionProgress ?? localSmoothProgress
+
+  // Unified 3D Perspective Camera Rig driven by the shared section scroll clock
+  const rigRotateX = useTransform(smoothProgress, [0, 0.5, 1], [1.1, 0, -1.1])
+  const rigRotateY = useTransform(smoothProgress, [0, 0.5, 1], [-0.85, 0, 0.85])
+  const rigZ = useTransform(smoothProgress, [0, 0.5, 1], [0, 16, 28])
+
+  const sceneProps = { smoothProgress, enableMotion, isInView: isActive }
 
   return (
     <div
       ref={containerRef}
       aria-hidden="true"
       data-section-bg={variant}
-      data-scene-active={isInView ? 'true' : 'false'}
+      data-scene-active={isActive ? 'true' : 'false'}
+      style={enableMotion ? { perspective: '1200px' } : undefined}
       className="pointer-events-none absolute inset-0 overflow-hidden z-0"
     >
-      {variant === 'platform' && <Scene01Platform {...sceneProps} />}
-      {variant === 'why' && <Scene02Why {...sceneProps} />}
-      {variant === 'security' && <Scene03Security {...sceneProps} />}
-      {(variant === 'architecture' || variant === 'use-cases' || variant === 'faq' || variant === 'closing') && (
-        <Suspense fallback={null}>
-          {variant === 'architecture' && <Scene04Architecture {...sceneProps} />}
-          {variant === 'use-cases' && <Scene05UseCases {...sceneProps} />}
-          {variant === 'faq' && <Scene06Faq {...sceneProps} />}
-          {variant === 'closing' && <Scene07Closing {...sceneProps} />}
-        </Suspense>
-      )}
+      <motion.div
+        style={
+          enableMotion
+            ? {
+                rotateX: rigRotateX,
+                rotateY: rigRotateY,
+                z: rigZ,
+                transformStyle: 'preserve-3d',
+                willChange: isActive ? 'transform' : 'auto',
+              }
+            : undefined
+        }
+        className="absolute inset-0"
+      >
+        {variant === 'platform' && <Scene01Platform {...sceneProps} />}
+        {variant === 'why' && <Scene02Why {...sceneProps} />}
+        {variant === 'security' && <Scene03Security {...sceneProps} />}
+        {(variant === 'architecture' || variant === 'use-cases' || variant === 'faq' || variant === 'closing') && (
+          <Suspense fallback={null}>
+            {variant === 'architecture' && <Scene04Architecture {...sceneProps} />}
+            {variant === 'use-cases' && <Scene05UseCases {...sceneProps} />}
+            {variant === 'faq' && <Scene06Faq {...sceneProps} />}
+            {variant === 'closing' && <Scene07Closing {...sceneProps} />}
+          </Suspense>
+        )}
+      </motion.div>
     </div>
   )
 }

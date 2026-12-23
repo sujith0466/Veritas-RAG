@@ -107,14 +107,18 @@ export function AppBootstrap() {
     ? 'Initializing Enterprise AI Infrastructure'
     : 'Launching Workspace...'
 
-  // Kick off public basic health check immediately
+  // Kick off public basic health check only when needed (skip on unauthenticated public marketing routes)
   useEffect(() => {
     if (!isColdStart) return
+    if (skipAuthWaitOnPublic) {
+      setHealthReady(true)
+      return
+    }
 
     healthService.getBasicHealth()
       .then(() => setHealthReady(true))
       .catch(() => setHealthReady(true)) // graceful fallback for degraded health endpoint
-  }, [isColdStart])
+  }, [isColdStart, skipAuthWaitOnPublic])
 
   // Vector storage health requires an authenticated tenant session (`/api/v1/vectors/health`).
   // Start as soon as an access token is acquired (parallel with profile/workspace resolution)

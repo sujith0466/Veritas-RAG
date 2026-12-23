@@ -1,19 +1,21 @@
-import { useEffect, useRef } from 'react'
+import { Suspense, useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { HeroSection } from './sections/HeroSection'
 import { PlatformMetrics } from './sections/PlatformMetrics'
-import { ProductShowcase } from './sections/ProductShowcase'
-import { WhyRaguard } from './sections/WhyRaguard'
-import { CoreFeatures } from './sections/CoreFeatures'
-import { SecurityCompliance } from './sections/SecurityCompliance'
-import { ArchitectureOverview } from './sections/ArchitectureOverview'
-import { UseCases } from './sections/UseCases'
-import { FAQ } from './sections/FAQ'
-import { FinalCTA } from './sections/FinalCTA'
-import { Footer } from '@/components/landing/Footer'
 import { LayeredSection, LayeredStackProvider, getLayeredAnchorTop } from './components/LayeredSection'
 import { SectionCinematicBackground } from '@/components/landing/background/SectionCinematicBackground'
+import { lazyRetry } from '@/utils/lazyRetry'
+
+const ProductShowcase = lazyRetry(() => import('./sections/ProductShowcase').then((m) => ({ default: m.ProductShowcase })), 'ProductShowcase')
+const WhyRaguard = lazyRetry(() => import('./sections/WhyRaguard').then((m) => ({ default: m.WhyRaguard })), 'WhyRaguard')
+const CoreFeatures = lazyRetry(() => import('./sections/CoreFeatures').then((m) => ({ default: m.CoreFeatures })), 'CoreFeatures')
+const SecurityCompliance = lazyRetry(() => import('./sections/SecurityCompliance').then((m) => ({ default: m.SecurityCompliance })), 'SecurityCompliance')
+const ArchitectureOverview = lazyRetry(() => import('./sections/ArchitectureOverview').then((m) => ({ default: m.ArchitectureOverview })), 'ArchitectureOverview')
+const UseCases = lazyRetry(() => import('./sections/UseCases').then((m) => ({ default: m.UseCases })), 'UseCases')
+const FAQ = lazyRetry(() => import('./sections/FAQ').then((m) => ({ default: m.FAQ })), 'FAQ')
+const FinalCTA = lazyRetry(() => import('./sections/FinalCTA').then((m) => ({ default: m.FinalCTA })), 'FinalCTA')
+const Footer = lazyRetry(() => import('@/components/landing/Footer').then((m) => ({ default: m.Footer })), 'Footer')
 
 const SCROLL_STORAGE_KEY = 'veritas-rag:landing-scroll'
 
@@ -184,7 +186,9 @@ export function LandingPage() {
         background={<SectionCinematicBackground variant="platform" />}
       >
         <PlatformMetrics />
-        <ProductShowcase />
+        <Suspense fallback={<div className="min-h-[680px]" aria-hidden="true" />}>
+          <ProductShowcase />
+        </Suspense>
       </LayeredSection>
       <LayeredSection
         index={2}
@@ -192,7 +196,9 @@ export function LandingPage() {
         surface="dark"
         background={<SectionCinematicBackground variant="why" />}
       >
-        <WhyRaguard />
+        <Suspense fallback={<div className="min-h-[110svh] md:min-h-[120svh]" aria-hidden="true" />}>
+          <WhyRaguard />
+        </Suspense>
       </LayeredSection>
       <LayeredSection
         index={3}
@@ -200,19 +206,27 @@ export function LandingPage() {
         surface="dark"
         background={<SectionCinematicBackground variant="security" />}
       >
-        <CoreFeatures />
-        <SecurityCompliance />
+        <Suspense fallback={<div id="features" className="min-h-[1100px]" aria-hidden="true"><div id="security" /></div>}>
+          <CoreFeatures />
+          <SecurityCompliance />
+        </Suspense>
       </LayeredSection>
       <LayeredSection index={4} sectionId="architecture-overview" surface="background">
-        <ArchitectureOverview />
+        <Suspense fallback={<div id="architecture" className="min-h-[760px] bg-background" aria-hidden="true" />}>
+          <ArchitectureOverview />
+        </Suspense>
       </LayeredSection>
       <LayeredSection index={5} sectionId="use-cases" surface="background">
-        <UseCases />
+        <Suspense fallback={<div id="enterprise-teams" className="min-h-[820px] bg-background" aria-hidden="true" />}>
+          <UseCases />
+        </Suspense>
       </LayeredSection>
       <LayeredSection index={6} sectionId="faq" surface="background">
-        <FAQ />
-        <FinalCTA />
-        <Footer />
+        <Suspense fallback={<div id="faq" className="min-h-[720px] bg-background" aria-hidden="true" />}>
+          <FAQ />
+          <FinalCTA />
+          <Footer />
+        </Suspense>
       </LayeredSection>
     </motion.div>
     </LayeredStackProvider>

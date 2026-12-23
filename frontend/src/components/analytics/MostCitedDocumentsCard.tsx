@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { BookOpen, ExternalLink, AlertCircle, RefreshCw, FileText } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { analyticsService } from '@/services/analyticsService'
+import { useWorkspaceStore } from '@/stores/workspaceStore'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/common/Card'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Button } from '@/components/common/Button'
@@ -17,9 +18,10 @@ interface MostCitedDocumentsCardProps {
 
 export function MostCitedDocumentsCard({ startTime, endTime }: MostCitedDocumentsCardProps) {
   const shouldReduceMotion = useReducedMotion()
+  const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspace?.id)
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<MostCitedDocumentDTO[]>({
-    queryKey: ['most-cited-documents', startTime, endTime],
+    queryKey: ['most-cited-documents', currentWorkspaceId, startTime, endTime],
     queryFn: () => analyticsService.getMostCitedDocuments(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })

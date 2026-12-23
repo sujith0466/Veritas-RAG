@@ -82,10 +82,11 @@ import { useWorkspaceStore } from '@/stores/workspaceStore'
 import { getSafeRedirectUrl } from '@/utils/redirect'
 import { AnimatePresence } from 'framer-motion'
 import { MarketingThemeProvider } from '@/providers/MarketingThemeProvider'
-import { WorkspaceThemeProvider } from '@/providers/WorkspaceThemeProvider'
 
-import { PostAuthenticationRouteResolver } from '@/components/auth/PostAuthenticationRouteResolver'
-import { BackendUnavailableBanner } from '@/components/auth'
+const QueryProvider = lazyRetry(() => import('@/providers/QueryProvider').then(m => ({ default: m.QueryProvider })), 'QueryProvider')
+const WorkspaceThemeProvider = lazyRetry(() => import('@/providers/WorkspaceThemeProvider').then(m => ({ default: m.WorkspaceThemeProvider })), 'WorkspaceThemeProvider')
+const PostAuthenticationRouteResolver = lazyRetry(() => import('@/components/auth/PostAuthenticationRouteResolver').then(m => ({ default: m.PostAuthenticationRouteResolver })), 'PostAuthenticationRouteResolver')
+const BackendUnavailableBanner = lazyRetry(() => import('@/components/auth/BackendUnavailableBanner').then(m => ({ default: m.BackendUnavailableBanner })), 'BackendUnavailableBanner')
 // Outlet & useLocation already imported at the top
 
 // ─── Route Guards ─────────────────────────────────────────────────────────────
@@ -111,7 +112,11 @@ export function ProtectedRoute({
 
   if (status === 'ERROR') {
     if (error?.code === 'BACKEND_UNAVAILABLE') {
-      return <BackendUnavailableBanner />
+      return (
+        <Suspense fallback={<SuspenseFallback />}>
+          <BackendUnavailableBanner />
+        </Suspense>
+      )
     }
     // For other generic/fatal errors where the user should log in again:
     return <Navigate to="/auth/login" replace />
@@ -267,9 +272,13 @@ export const router = createBrowserRouter([
           {
             path: 'status',
             element: (
-              <ProtectedRoute platformAdminOnly requireWorkspace={false}>
-                <InfrastructureStatusPage />
-              </ProtectedRoute>
+              <Suspense fallback={<SuspenseFallback />}>
+                <QueryProvider>
+                  <ProtectedRoute platformAdminOnly requireWorkspace={false}>
+                    <InfrastructureStatusPage />
+                  </ProtectedRoute>
+                </QueryProvider>
+              </Suspense>
             ),
           },
         ]
@@ -297,38 +306,54 @@ export const router = createBrowserRouter([
       {
         path: '/onboarding',
         element: (
-          <OnboardingRoute>
-            <WorkspaceThemeProvider>
-              <WorkspaceOnboardingPage />
-            </WorkspaceThemeProvider>
-          </OnboardingRoute>
+          <Suspense fallback={<SuspenseFallback />}>
+            <QueryProvider>
+              <OnboardingRoute>
+                <WorkspaceThemeProvider>
+                  <WorkspaceOnboardingPage />
+                </WorkspaceThemeProvider>
+              </OnboardingRoute>
+            </QueryProvider>
+          </Suspense>
         ),
       },
       {
         path: '/workspaces/new',
         element: (
-          <ProtectedRoute requireWorkspace={false}>
-            <WorkspaceThemeProvider>
-              <CreateWorkspace />
-            </WorkspaceThemeProvider>
-          </ProtectedRoute>
+          <Suspense fallback={<SuspenseFallback />}>
+            <QueryProvider>
+              <ProtectedRoute requireWorkspace={false}>
+                <WorkspaceThemeProvider>
+                  <CreateWorkspace />
+                </WorkspaceThemeProvider>
+              </ProtectedRoute>
+            </QueryProvider>
+          </Suspense>
         ),
       },
       {
         path: '/workspaces/join',
         element: (
-          <ProtectedRoute requireWorkspace={false}>
-            <WorkspaceThemeProvider>
-              <JoinWorkspacePage />
-            </WorkspaceThemeProvider>
-          </ProtectedRoute>
+          <Suspense fallback={<SuspenseFallback />}>
+            <QueryProvider>
+              <ProtectedRoute requireWorkspace={false}>
+                <WorkspaceThemeProvider>
+                  <JoinWorkspacePage />
+                </WorkspaceThemeProvider>
+              </ProtectedRoute>
+            </QueryProvider>
+          </Suspense>
         ),
       },
       {
         element: (
-          <ProtectedRoute>
-            <PostAuthenticationRouteResolver />
-          </ProtectedRoute>
+          <Suspense fallback={<SuspenseFallback />}>
+            <QueryProvider>
+              <ProtectedRoute>
+                <PostAuthenticationRouteResolver />
+              </ProtectedRoute>
+            </QueryProvider>
+          </Suspense>
         ),
         children: [
           {
@@ -414,9 +439,13 @@ export const router = createBrowserRouter([
       {
         path: '/invitations/accept',
         element: (
-          <WorkspaceThemeProvider>
-            <AcceptInvitationPage />
-          </WorkspaceThemeProvider>
+          <Suspense fallback={<SuspenseFallback />}>
+            <QueryProvider>
+              <WorkspaceThemeProvider>
+                <AcceptInvitationPage />
+              </WorkspaceThemeProvider>
+            </QueryProvider>
+          </Suspense>
         ),
       },
       {

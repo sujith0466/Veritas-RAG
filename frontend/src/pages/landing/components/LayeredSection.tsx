@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
 import { cn } from '@/utils/cn'
 import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
@@ -57,8 +57,10 @@ export function LayeredStackProvider({
     }
   }, [stackRef])
 
+  const contextValue = useMemo(() => ({ layoutVersion }), [layoutVersion])
+
   return (
-    <LayeredStackContext.Provider value={{ layoutVersion }}>
+    <LayeredStackContext.Provider value={contextValue}>
       {children}
     </LayeredStackContext.Provider>
   )
@@ -92,6 +94,10 @@ export function getLayeredAnchorTop(el: HTMLElement): number {
     el === layer ? 0 : el.getBoundingClientRect().top - layer.getBoundingClientRect().top
 
   return layerFlowTop + internalOffset
+}
+
+export function useLayeredSectionProgress(): MotionValue<number> | null {
+  return useContext(LayeredSectionProgressContext)
 }
 
 /**
@@ -148,10 +154,10 @@ export function useLayeredScrollProgress(
 
   const rawProgress = useTransform(scrollY, scrollRange, [0, 1], { clamp: true })
   const localSmoothProgress = useSpring(rawProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
-    restDelta: 0.001,
+    stiffness: 280,
+    damping: 33,
+    mass: 0.95,
+    restDelta: 0.0005,
   })
 
   return sharedSectionProgress ?? localSmoothProgress
@@ -168,24 +174,23 @@ interface LayeredSectionProps {
 }
 
 const LAYER_SPRING_CONFIG = {
-  stiffness: 185,
-  damping: 28,
-  mass: 0.42,
-  restDelta: 0.001,
+  stiffness: 280,
+  damping: 33,
+  mass: 0.95,
+  restDelta: 0.0005,
 }
 
 function LayeredIncomingEffects({
-  targetRef,
+  scrollY,
+  entryRange,
   children,
 }: {
-  targetRef: React.RefObject<HTMLDivElement | null>
+  scrollY: MotionValue<number>
+  entryRange: [number, number]
   children: React.ReactNode
 }) {
-  const { scrollYProgress } = useScroll({
-    target: targetRef,
-    offset: ['start end', 'start start'],
-  })
-  const smoothProgress = useSpring(scrollYProgress, LAYER_SPRING_CONFIG)
+  const rawProgress = useTransform(scrollY, entryRange, [0, 1], { clamp: true })
+  const smoothProgress = useSpring(rawProgress, LAYER_SPRING_CONFIG)
 
   const edgeShadowOpacity = useTransform(smoothProgress, [0, 0.25, 0.7, 1], [0.15, 0.65, 0.92, 1])
   const sheenOpacity = useTransform(smoothProgress, [0, 0.5, 1], [0, 0.7, 0.25])
@@ -212,19 +217,18 @@ function LayeredIncomingEffects({
 }
 
 function LayeredOutgoingEffects({
-  nextLayerRef,
+  scrollY,
+  exitRange,
   isTransparentSurface,
   children,
 }: {
-  nextLayerRef: React.RefObject<HTMLElement | null>
+  scrollY: MotionValue<number>
+  exitRange: [number, number]
   isTransparentSurface: boolean
   children: React.ReactNode
 }) {
-  const { scrollYProgress } = useScroll({
-    target: nextLayerRef,
-    offset: ['start end', 'start start'],
-  })
-  const smoothProgress = useSpring(scrollYProgress, LAYER_SPRING_CONFIG)
+  const rawProgress = useTransform(scrollY, exitRange, [0, 1], { clamp: true })
+  const smoothProgress = useSpring(rawProgress, LAYER_SPRING_CONFIG)
 
   const exitOpacity = useTransform(smoothProgress, [0, 1], [1, 0.94])
   const exitScale = useTransform(smoothProgress, [0, 1], [1, 0.988])
@@ -286,17 +290,14 @@ export function LayeredSection({
   const [stickyTop, setStickyTop] = useState<number>(0)
   const [hasNextLayer, setHasNextLayer] = useState<boolean>(false)
   const [layerScrollRange, setLayerScrollRange] = useState<[number, number]>([0, 1000])
+  const [entryScrollRange, setEntryScrollRange] = useState<[number, number]>([0, 900])
+  const [exitScrollRange, setExitScrollRange] = useState<[number, number]>([0, 900])
 
   const enableLayeredScroll = isDesktop && !shouldReduceMotion && !prefersReducedMotion
 
   const { scrollY } = useScroll()
   const rawLayerProgress = useTransform(scrollY, layerScrollRange, [0, 1], { clamp: true })
-  const smoothLayerProgress = useSpring(rawLayerProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.32,
-    restDelta: 0.001,
-  })
+  const smoothLayerProgress = useSpring(rawLayerProgress, LAYER_SPRING_CONFIG)
 
   useEffect(() => {
     if (!enableLayeredScroll) {
@@ -339,6 +340,22 @@ export function LayeredSection({
       const start = Math.max(0, Math.round(anchorTop - vh))
       const end = Math.max(start + 300, Math.round(anchorTop + height))
       setLayerScrollRange((prev) => (prev[0] === start && prev[1] === end ? prev : [start, end]))
+
+      const entryStart = Math.max(0, Math.round(anchorTop - vh))
+      const entryEnd = Math.max(entryStart + 100, Math.round(anchorTop))
+      setEntryScrollRange((prev) =>
+        prev[0] === entryStart && prev[1] === entryEnd ? prev : [entryStart, entryEnd]
+      )
+
+      const nextEl = nextLayerRef.current
+      if (nextEl) {
+        const nextAnchorTop = getLayeredAnchorTop(nextEl)
+        const exitStart = Math.max(0, Math.round(nextAnchorTop - vh))
+        const exitEnd = Math.max(exitStart + 100, Math.round(nextAnchorTop))
+        setExitScrollRange((prev) =>
+          prev[0] === exitStart && prev[1] === exitEnd ? prev : [exitStart, exitEnd]
+        )
+      }
     }
 
     updateMetrics()
@@ -371,21 +388,17 @@ export function LayeredSection({
   }, [enableLayeredScroll, stackLayoutVersion])
 
   const isOverlayLayer = index > 0
-  const contentWithProgress = (
-    <LayeredSectionProgressContext.Provider value={smoothLayerProgress}>
-      {children}
-    </LayeredSectionProgressContext.Provider>
-  )
   const contentWithExit =
     enableLayeredScroll && hasNextLayer ? (
       <LayeredOutgoingEffects
-        nextLayerRef={nextLayerRef}
+        scrollY={scrollY}
+        exitRange={exitScrollRange}
         isTransparentSurface={surface === 'transparent'}
       >
-        {contentWithProgress}
+        {children}
       </LayeredOutgoingEffects>
     ) : (
-      contentWithProgress
+      children
     )
 
   return (
@@ -415,12 +428,16 @@ export function LayeredSection({
         className
       )}
     >
-      {background}
-      {isOverlayLayer && enableLayeredScroll ? (
-        <LayeredIncomingEffects targetRef={layerRef}>{contentWithExit}</LayeredIncomingEffects>
-      ) : (
-        contentWithExit
-      )}
+      <LayeredSectionProgressContext.Provider value={smoothLayerProgress}>
+        {background}
+        {isOverlayLayer && enableLayeredScroll ? (
+          <LayeredIncomingEffects scrollY={scrollY} entryRange={entryScrollRange}>
+            {contentWithExit}
+          </LayeredIncomingEffects>
+        ) : (
+          contentWithExit
+        )}
+      </LayeredSectionProgressContext.Provider>
     </div>
   )
 }

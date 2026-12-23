@@ -2,9 +2,20 @@ import * as React from 'react'
 import { motion } from 'framer-motion'
 import { Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react'
 import { Button, Card, Badge } from '@/components/common'
+import { useToast } from '@/hooks/useToast'
 import { cn } from '@/utils/cn'
 
-const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.json', '.html', '.yaml', '.yml', '.xml', '.zip']
+const ALLOWED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md', '.csv', '.json']
+const EXTENSION_TO_MIMES: Record<string, string[]> = {
+  '.pdf': ['application/pdf'],
+  '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  '.txt': ['text/plain'],
+  '.md': ['text/markdown', 'text/plain'],
+  '.csv': ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel'],
+  '.json': ['application/json', 'text/json', 'text/plain'],
+}
+const UNSUPPORTED_FORMAT_MESSAGE =
+  'Unsupported file format. Allowed formats: PDF, DOCX, TXT, MD, CSV and JSON.'
 const MAX_SIZE_BYTES = 50 * 1024 * 1024 // 50 MB
 
 export interface UploadDropzoneProps {
@@ -14,27 +25,49 @@ export interface UploadDropzoneProps {
   uploadProgress: number
 }
 
-export function UploadDropzone({ onUpload, onZipSelect, isUploading, uploadProgress }: UploadDropzoneProps) {
+export function UploadDropzone({ onUpload, isUploading, uploadProgress }: UploadDropzoneProps) {
   const [isDragging, setIsDragging] = React.useState(false)
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
+  const { toast } = useToast()
+
+  const rejectUnsupported = (message = UNSUPPORTED_FORMAT_MESSAGE) => {
+    setError(message)
+    setSelectedFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    toast({ title: 'Unsupported File Format', message, type: 'error' })
+  }
 
   const validateFile = (file: File): boolean => {
     setError(null)
-    const ext = '.' + file.name.split('.').pop()?.toLowerCase()
-
-    if (ext === '.doc') {
-      setError('Legacy Word documents (.doc) are not supported for reliability reasons. Please save or convert your file to .docx and try again.')
+    const lastDot = file.name.lastIndexOf('.')
+    if (lastDot <= 0 || lastDot === file.name.length - 1) {
+      rejectUnsupported()
       return false
     }
+    const ext = file.name.slice(lastDot).toLowerCase()
 
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
-      setError(`Disallowed file extension "${ext}". Allowed: ${ALLOWED_EXTENSIONS.join(', ')}`)
+      rejectUnsupported()
       return false
     }
+
+    const declaredMime = file.type?.split(';')[0].trim().toLowerCase()
+    if (declaredMime) {
+      const allowedMimes = EXTENSION_TO_MIMES[ext]
+      if (allowedMimes && !allowedMimes.includes(declaredMime)) {
+        rejectUnsupported()
+        return false
+      }
+    }
+
     if (file.size > MAX_SIZE_BYTES) {
-      setError(`File size exceeds 50 MB quota (${(file.size / (1024 * 1024)).toFixed(2)} MB)`)
+      const sizeMsg = `File size exceeds 50 MB quota (${(file.size / (1024 * 1024)).toFixed(2)} MB)`
+      setError(sizeMsg)
+      setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      toast({ title: 'File Too Large', message: sizeMsg, type: 'error' })
       return false
     }
     return true
@@ -43,11 +76,6 @@ export function UploadDropzone({ onUpload, onZipSelect, isUploading, uploadProgr
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0]
-      if (file.name.toLowerCase().endsWith('.zip')) {
-        onZipSelect?.(file)
-        if (fileInputRef.current) fileInputRef.current.value = ''
-        return
-      }
       if (validateFile(file)) {
         setSelectedFile(file)
       }
@@ -72,10 +100,6 @@ export function UploadDropzone({ onUpload, onZipSelect, isUploading, uploadProgr
     setIsDragging(false)
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0]
-      if (file.name.toLowerCase().endsWith('.zip')) {
-        onZipSelect?.(file)
-        return
-      }
       if (validateFile(file)) {
         setSelectedFile(file)
       }

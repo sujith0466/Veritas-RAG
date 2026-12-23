@@ -182,3 +182,45 @@ export function ScrollVelocityProvider({ children }: { children: React.ReactNode
 export function useScrollVelocity(): boolean {
   return useContext(ScrollVelocityContext)
 }
+
+const visibilityListeners = new Set<(visible: boolean) => void>()
+let docVisibilityAttached = false
+let sharedDocVisible = true
+
+function handleVisibilityChange() {
+  sharedDocVisible = typeof document === 'undefined' ? true : !document.hidden
+  visibilityListeners.forEach((cb) => cb(sharedDocVisible))
+}
+
+/**
+ * Reference-counted shared `document.visibilitychange` subscription so all
+ * off-screen/background scenes pause ambient GPU loops when the browser tab is hidden.
+ */
+export function useDocumentVisible(): boolean {
+  const [visible, setVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden
+  )
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+
+    if (visibilityListeners.size === 0 && !docVisibilityAttached) {
+      sharedDocVisible = !document.hidden
+      document.addEventListener('visibilitychange', handleVisibilityChange, { passive: true })
+      docVisibilityAttached = true
+    }
+
+    setVisible(sharedDocVisible)
+    visibilityListeners.add(setVisible)
+
+    return () => {
+      visibilityListeners.delete(setVisible)
+      if (visibilityListeners.size === 0 && docVisibilityAttached) {
+        document.removeEventListener('visibilitychange', handleVisibilityChange)
+        docVisibilityAttached = false
+      }
+    }
+  }, [])
+
+  return visible
+}

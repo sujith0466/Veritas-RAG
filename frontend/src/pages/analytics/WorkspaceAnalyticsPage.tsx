@@ -85,7 +85,7 @@ export function WorkspaceAnalyticsPage() {
     refetch: refetchOverview,
     isFetching: isOverviewFetching,
   } = useQuery({
-    queryKey: ['workspace-overview', startTime, endTime],
+    queryKey: ['workspace-overview', currentWorkspace?.id, startTime, endTime],
     queryFn: () => analyticsService.getWorkspaceOverview(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })
@@ -98,7 +98,7 @@ export function WorkspaceAnalyticsPage() {
     refetch: refetchSuccessRate,
     isFetching: isSuccessRateFetching,
   } = useQuery({
-    queryKey: ['workspace-success-rate', startTime, endTime],
+    queryKey: ['workspace-success-rate', currentWorkspace?.id, startTime, endTime],
     queryFn: () => analyticsService.getSuccessRate(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })
@@ -111,7 +111,7 @@ export function WorkspaceAnalyticsPage() {
     refetch: refetchTrends,
     isFetching: isTrendsFetching,
   } = useQuery({
-    queryKey: ['workspace-reliability-trends', startTime, endTime],
+    queryKey: ['workspace-reliability-trends', currentWorkspace?.id, startTime, endTime],
     queryFn: () => analyticsService.getReliabilityTrends(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })
@@ -124,7 +124,7 @@ export function WorkspaceAnalyticsPage() {
     refetch: refetchLatency,
     isFetching: isLatencyFetching,
   } = useQuery({
-    queryKey: ['workspace-latency', startTime, endTime],
+    queryKey: ['workspace-latency', currentWorkspace?.id, startTime, endTime],
     queryFn: () => analyticsService.getLatencyAnalytics(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })

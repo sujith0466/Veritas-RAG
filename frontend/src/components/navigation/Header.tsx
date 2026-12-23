@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { Menu, Moon, Sun, Monitor, Pencil, Check, KeyRound } from 'lucide-react'
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Menu, Moon, Sun, Pencil, Check, KeyRound } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { Breadcrumbs } from './Breadcrumbs'
 import { UserMenu } from './UserMenu'
 import { useUIStore } from '@/stores/uiStore'
@@ -105,6 +105,11 @@ export function Header() {
   const location = useLocation()
   const { toggleSidebar } = useUIStore()
   const { setMode, resolvedMode } = useTheme()
+  const shouldReduceMotion = useReducedMotion()
+  const isDark = resolvedMode === 'dark'
+  const handleToggleTheme = () => {
+    setMode(isDark ? 'light' : 'dark')
+  }
   const { isOnline } = useNetworkStatus()
   const { user } = useAuthStore()
   const isChat = location.pathname.startsWith('/chat')
@@ -159,48 +164,40 @@ export function Header() {
 
         <JoinAccessDialog open={isJoinAccessOpen} onOpenChange={setIsJoinAccessOpen} />
 
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <button
-              aria-label="Toggle color theme"
-              className="group inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent hover:border-border/60 text-muted-foreground hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent active:scale-95 transition-all duration-200"
-            >
-              {resolvedMode === 'dark' ? (
-                <Moon className="h-4 w-4 transition-transform duration-300 group-hover:-rotate-12 motion-reduce:group-hover:rotate-0 text-muted-foreground group-hover:text-foreground" />
-              ) : (
-                <Sun className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45 motion-reduce:group-hover:rotate-0 text-muted-foreground group-hover:text-foreground" />
-              )}
-            </button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              align="end"
-              className="z-50 min-w-[8rem] overflow-hidden rounded-md border border-border bg-surface-elevated p-1 shadow-md animate-in data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2"
-            >
-              <DropdownMenu.Item
-                onClick={() => setMode('light')}
-                className="flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted focus:bg-muted focus:text-foreground"
+        <button
+          type="button"
+          onClick={handleToggleTheme}
+          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-pressed={isDark}
+          title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          className="group relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent hover:border-border/60 text-muted-foreground hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:border-transparent active:scale-95 transition-colors duration-200 overflow-hidden"
+        >
+          <AnimatePresence mode="wait" initial={false}>
+            {isDark ? (
+              <motion.span
+                key="moon"
+                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, rotate: -30, scale: 0.75 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: 30, scale: 0.75 }}
+                transition={{ duration: shouldReduceMotion ? 0.05 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="inline-flex items-center justify-center"
               >
-                <Sun className="mr-2 h-4 w-4" />
-                <span>Light</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                onClick={() => setMode('dark')}
-                className="flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted focus:bg-muted focus:text-foreground"
+                <Moon className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="sun"
+                initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, rotate: 30, scale: 0.75 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: -30, scale: 0.75 }}
+                transition={{ duration: shouldReduceMotion ? 0.05 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="inline-flex items-center justify-center"
               >
-                <Moon className="mr-2 h-4 w-4" />
-                <span>Dark</span>
-              </DropdownMenu.Item>
-              <DropdownMenu.Item
-                onClick={() => setMode('system')}
-                className="flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-muted focus:bg-muted focus:text-foreground"
-              >
-                <Monitor className="mr-2 h-4 w-4" />
-                <span>System</span>
-              </DropdownMenu.Item>
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+                <Sun className="h-4 w-4 text-muted-foreground group-hover:text-foreground transition-colors" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </button>
 
         <UserMenu />
       </div>

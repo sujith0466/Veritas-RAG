@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { motion, useReducedMotion } from 'framer-motion'
 import { Hash, Search, AlertCircle, RefreshCw, Sparkles } from 'lucide-react'
 import { analyticsService } from '@/services/analyticsService'
+import { useWorkspaceStore } from '@/stores/workspaceStore'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/common/Card'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Button } from '@/components/common/Button'
@@ -16,10 +17,11 @@ interface PopularTopicsCardProps {
 
 export function PopularTopicsCard({ startTime, endTime }: PopularTopicsCardProps) {
   const shouldReduceMotion = useReducedMotion()
+  const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspace?.id)
   const [filterQuery, setFilterQuery] = React.useState('')
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<PopularTopicDTO[]>({
-    queryKey: ['popular-topics', startTime, endTime],
+    queryKey: ['popular-topics', currentWorkspaceId, startTime, endTime],
     queryFn: () => analyticsService.getPopularTopics(startTime, endTime),
     staleTime: 5 * 60 * 1000,
   })

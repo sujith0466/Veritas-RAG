@@ -5,7 +5,7 @@ import {
   Search, BrainCircuit, ShieldCheck, CheckCircle2,
 } from 'lucide-react'
 import { cn } from '@/utils/cn'
-import { useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
+import { useDocumentVisible, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 
 const PIPELINE_NODES = [
   {
@@ -88,7 +88,8 @@ function PipelineAutoTicker({
   onTick: () => void
 }) {
   const isFastScrolling = useScrollVelocity()
-  const active = !shouldReduceMotion && isInView && !isFastScrolling
+  const isDocVisible = useDocumentVisible()
+  const active = !shouldReduceMotion && isInView && !isFastScrolling && isDocVisible
 
   useEffect(() => {
     if (!active) return
@@ -105,7 +106,8 @@ export function HeroPipeline({ className }: { className?: string }) {
   const [isInView, setIsInView] = useState(true)
   const containerRef = useRef<HTMLDivElement>(null)
   const shouldReduceMotion = useReducedMotion()
-  const animateActive = !shouldReduceMotion && isInView
+  const isDocVisible = useDocumentVisible()
+  const animateActive = !shouldReduceMotion && isInView && isDocVisible
 
   useEffect(() => {
     const el = containerRef.current

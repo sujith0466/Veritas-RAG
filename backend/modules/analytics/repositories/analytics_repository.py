@@ -70,7 +70,6 @@ class AnalyticsRepository(BaseRepository[QueryAnalyticsRecord]):
         # 1. Active Users (distinct user_ids from ChatSession)
         user_query = select(func.count(func.distinct(ChatSession.user_id))).where(
             ChatSession.tenant_id == tenant_id,
-            ChatSession.is_deleted.is_(False),
         )
         if start_time:
             user_query = user_query.where(ChatSession.created_at >= start_time)

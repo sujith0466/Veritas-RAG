@@ -4,6 +4,7 @@ import { TrendingUp, Clock, AlertCircle, RefreshCw, BarChart2 } from 'lucide-rea
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/common/Card'
 import { Skeleton } from '@/components/common/Skeleton'
 import { Button } from '@/components/common/Button'
+import { toPresentationPercentage } from '@/utils/telemetryAdapters'
 import type { ReliabilityTrendDTO, LatencyAnalyticsDTO } from '@/types'
 
 interface WorkspaceActivityChartProps {
@@ -49,7 +50,7 @@ export function WorkspaceActivityChart({
 
     return trends.map((item, idx) => {
       const x = paddingX + (idx / (trends.length - 1)) * (svgWidth - 2 * paddingX)
-      const normalizedScore = Math.max(0, Math.min(100, item.average_score))
+      const normalizedScore = Math.max(0, Math.min(100, toPresentationPercentage(item.average_score)))
       const y = svgHeight - paddingY - (normalizedScore / (maxScore - minScore)) * (svgHeight - 2 * paddingY)
       return { x, y, item }
     })
@@ -222,7 +223,7 @@ export function WorkspaceActivityChart({
                 <div className="absolute top-2 right-4 bg-popover/90 backdrop-blur-md border border-border px-3 py-1.5 rounded-lg shadow-lg text-xs font-mono">
                   <div className="text-muted-foreground text-[10px]">{hoveredPoint.date}</div>
                   <div className="text-primary font-bold">
-                    Score: {hoveredPoint.average_score.toFixed(1)}%
+                    Score: {toPresentationPercentage(hoveredPoint.average_score).toFixed(1)}%
                   </div>
                 </div>
               )}

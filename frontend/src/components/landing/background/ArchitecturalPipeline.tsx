@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform, useScroll, useReducedMotion } from 'framer-motion'
-import { getLayeredAnchorTop } from '@/pages/landing/components/LayeredSection'
+import { getLayeredAnchorTop, useLayeredStackLayoutVersion } from '@/pages/landing/components/LayeredSection'
+import { useDocumentVisible } from '@/components/motion/ScrollVelocityContext'
 
 // SVG-based Internal Structure for perfectly crisp, abstract architectural details
 function BlueprintDetails({ layerId }: { layerId: string }) {
@@ -99,8 +100,10 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
   const parallaxX = useTransform(springY, [-1, 1], [2, -2])
   const parallaxY = useTransform(springX, [-1, 1], [-3, 3])
 
+  const isDocVisible = useDocumentVisible()
+
   useEffect(() => {
-    if (paused) return
+    if (paused || !isDocVisible) return
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const handleMouseMove = (e: MouseEvent) => {
@@ -116,10 +119,11 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
 
     window.addEventListener('mousemove', handleMouseMove, { passive: true })
     return () => window.removeEventListener('mousemove', handleMouseMove)
-  }, [mouseX, mouseY, paused])
+  }, [mouseX, mouseY, paused, isDocVisible])
 
   // Scroll Storytelling mapped to the visible Hero-to-Platform transition range
   const { scrollY } = useScroll()
+  const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [heroTransitionEnd, setHeroTransitionEnd] = useState<number>(900)
 
   useEffect(() => {
@@ -134,18 +138,20 @@ export function ArchitecturalPipeline({ paused = false }: { paused?: boolean }) 
     }
 
     updateTransitionRange()
+    if (stackLayoutVersion !== null) return
+
     window.addEventListener('resize', updateTransitionRange, { passive: true })
     return () => window.removeEventListener('resize', updateTransitionRange)
-  }, [])
+  }, [stackLayoutVersion])
 
   const heroScrollProgress = useTransform(scrollY, [0, heroTransitionEnd], [0, 1], { clamp: true })
 
-  // Responsive, weighty spring so the full 3D dive completes smoothly before Platform Showcase covers Hero
+  // Critically damped spring so the full 3D dive tracks scroll crisply without lag
   const scrollSpring = useSpring(heroScrollProgress, {
-    stiffness: 140,
-    damping: 28,
-    mass: 0.6,
-    restDelta: 0.001,
+    stiffness: 210,
+    damping: 29,
+    mass: 1.0,
+    restDelta: 0.0005,
   })
 
   // Disable scroll animations if reduced motion is preferred

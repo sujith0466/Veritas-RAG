@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, act } from '@testing-library/react'
 import { AppBootstrap } from '@/components/bootstrap/AppBootstrap'
+import { shouldBypassBootstrapForPublicRoute } from '@/App'
+import { STORAGE_KEYS, storage } from '@/utils/storage'
 import { useAuthStore } from '@/stores/authStore'
 import { healthService } from '@/services/api/healthService'
 import { vectorService } from '@/services/vectorService'
@@ -251,5 +253,26 @@ describe('AppBootstrap Startup Animation', () => {
     expect(sessionStorage.getItem('raguard_bootstrapped')).toBe('true')
 
     window.history.pushState({}, '', '/')
+  })
+
+  it('bypasses AppBootstrap on unauthenticated public marketing routes without session hint, and preserves it on protected or hinted routes', () => {
+    localStorage.clear()
+    window.history.pushState({}, '', '/')
+    expect(shouldBypassBootstrapForPublicRoute()).toBe(true)
+
+    window.history.pushState({}, '', '/security')
+    expect(shouldBypassBootstrapForPublicRoute()).toBe(true)
+
+    window.history.pushState({}, '', '/dashboard')
+    expect(shouldBypassBootstrapForPublicRoute()).toBe(false)
+
+    window.history.pushState({}, '', '/auth/login')
+    expect(shouldBypassBootstrapForPublicRoute()).toBe(false)
+
+    storage.set(STORAGE_KEYS.SESSION_HINT, true)
+    window.history.pushState({}, '', '/')
+    expect(shouldBypassBootstrapForPublicRoute()).toBe(false)
+    storage.remove(STORAGE_KEYS.SESSION_HINT)
+    localStorage.clear()
   })
 })

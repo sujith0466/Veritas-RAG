@@ -5,7 +5,7 @@ from typing import BinaryIO
 
 from backend.document.schemas.errors import DocumentDomainException, DocumentErrorCode
 
-# Supported extensions whitelist
+# Supported extensions whitelist (strictly 6 allowed formats)
 ALLOWED_EXTENSIONS: set[str] = {
     ".pdf",
     ".docx",
@@ -13,10 +13,6 @@ ALLOWED_EXTENSIONS: set[str] = {
     ".md",
     ".csv",
     ".json",
-    ".html",
-    ".yaml",
-    ".yml",
-    ".xml",
 }
 
 # Allowed MIME types whitelist
@@ -28,11 +24,6 @@ ALLOWED_MIMES: set[str] = {
     "text/csv",
     "application/csv",
     "application/json",
-    "text/html",
-    "application/x-yaml",
-    "text/yaml",
-    "application/xml",
-    "text/xml",
 }
 
 # Extension to expected MIME mappings
@@ -45,10 +36,6 @@ EXTENSION_TO_MIMES: dict[str, set[str]] = {
     ".md": {"text/markdown", "text/plain"},
     ".csv": {"text/csv", "application/csv", "text/plain"},
     ".json": {"application/json", "text/plain"},
-    ".html": {"text/html", "text/plain"},
-    ".yaml": {"application/x-yaml", "text/plain", "text/yaml"},
-    ".yml": {"application/x-yaml", "text/plain", "text/yaml"},
-    ".xml": {"application/xml", "text/xml", "text/plain"},
 }
 
 # Prohibited binary magic headers (Disguised executables protection)
@@ -160,9 +147,9 @@ def validate_extension_and_mime(
             )
         return ext, "application/json"
 
-    # For text and markup formats (.txt, .md, .csv, .html, .xml, .yaml, .yml),
+    # For text formats (.txt, .md, .csv),
     # reject null bytes and verify basic UTF-8 / latin-1 decodability.
-    if ext in {".txt", ".md", ".csv", ".html", ".xml", ".yaml", ".yml"}:
+    if ext in {".txt", ".md", ".csv"}:
         if b"\x00" in header:
             raise DocumentDomainException(
                 code=DocumentErrorCode.VAL_003,

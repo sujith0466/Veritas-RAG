@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, act } from '@testing-library/react'
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Navbar } from '@/components/landing/Navbar'
 import { Footer } from '@/components/landing/Footer'
@@ -171,13 +171,19 @@ describe('Marketing Navigation & Shell Verification', () => {
         )
       )
 
-      mockSectionRects()
-
       const header = container.querySelector('header') as HTMLElement
       const main = container.querySelector('main') as HTMLElement
       expect(header.className).toContain('z-50')
       expect(main.className).toContain('z-0')
-      expect(container.querySelectorAll('footer')).toHaveLength(1)
+      await waitFor(() => {
+        expect(container.querySelectorAll('footer')).toHaveLength(1)
+      }, { timeout: 5000 })
+
+      mockSectionRects()
+      await act(async () => {
+        fireEvent(window, new Event('resize'))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
 
       const isLinkActive = (label: string) =>
         screen.getAllByRole('link', { name: label })[0].getAttribute('aria-current') === 'location'

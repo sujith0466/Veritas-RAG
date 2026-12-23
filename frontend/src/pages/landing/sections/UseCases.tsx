@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { FadeUp } from '@/components/motion/FadeUp'
-import { useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
+import { useDocumentVisible, useLayeredViewportPrefs } from '@/components/motion/ScrollVelocityContext'
 import { getLayeredAnchorTop, useLayeredStackLayoutVersion } from '@/pages/landing/components/LayeredSection'
 import { cn } from '@/utils/cn'
 
@@ -126,9 +126,10 @@ export function UseCases() {
   const matrixRef = useRef<HTMLDivElement>(null)
   const stackLayoutVersion = useLayeredStackLayoutVersion()
   const [isSectionInView, setIsSectionInView] = useState(false)
+  const isDocVisible = useDocumentVisible()
   const [scrollBounds, setScrollBounds] = useState<[number, number]>([0, 400])
   const boundsRef = useRef<[number, number]>([0, 400])
-  const animateBg = !disableScrollMotion && isSectionInView
+  const animateBg = !disableScrollMotion && isSectionInView && isDocVisible
 
   useEffect(() => {
     const sectionEl = sectionRef.current
@@ -188,10 +189,10 @@ export function UseCases() {
   const { scrollY } = useScroll()
   const rawProgress = useTransform(scrollY, scrollBounds, [0, 1], { clamp: true })
   const smoothProgress = useSpring(rawProgress, {
-    stiffness: 220,
-    damping: 30,
-    mass: 0.4,
-    restDelta: 0.001,
+    stiffness: 280,
+    damping: 33,
+    mass: 0.95,
+    restDelta: 0.0005,
   })
   const scrollProgress = disableScrollMotion ? rawProgress : smoothProgress
 
@@ -918,16 +919,6 @@ export function UseCases() {
               aria-hidden="true"
               className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-[15]"
             >
-              <defs>
-                <filter id="veritas-spark-glow" x="-10%" y="-10%" width="120%" height="120%">
-                  <feGaussianBlur stdDeviation="1.2" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-
               {ENERGY_TRACES.map((trace) => (
                 <g key={trace.id}>
                   {/* Delicate PCB-style green trace */}
@@ -953,7 +944,6 @@ export function UseCases() {
                       strokeWidth="1.6"
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      filter="url(#veritas-spark-glow)"
                       pathLength={1}
                       strokeDasharray="0.06 1"
                       style={{

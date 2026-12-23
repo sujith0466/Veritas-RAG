@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, fireEvent } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { HeroSection } from '@/pages/landing/sections/HeroSection'
 import { SecurityCompliance } from '@/pages/landing/sections/SecurityCompliance'
@@ -9,10 +9,11 @@ import { LandingPage } from '@/pages/landing/LandingPage'
 import { LayeredSection } from '@/pages/landing/components/LayeredSection'
 import { ArchitecturalPipeline } from '@/components/landing/background/ArchitecturalPipeline'
 import { SectionMidgroundAtmosphere } from '@/components/landing/background/SectionMidgroundAtmosphere'
+import { SectionCinematicBackground } from '@/components/landing/background/SectionCinematicBackground'
 import { SectionHeading } from '@/components/landing/SectionHeading'
 import { CoreFeatures } from '@/pages/landing/sections/CoreFeatures'
 import { FinalCTA } from '@/pages/landing/sections/FinalCTA'
-import { ScrollVelocityProvider, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
+import { ScrollVelocityProvider, useDocumentVisible, useScrollVelocity } from '@/components/motion/ScrollVelocityContext'
 
 function mockViewport(isDesktop: boolean, innerHeight = 900, prefersReducedMotion = false) {
   Object.defineProperty(window, 'innerHeight', {
@@ -166,22 +167,28 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
   })
 
   it('LandingPage renders without throwing and mounts all sections', async () => {
+    vi.useRealTimers()
     sessionStorage.setItem('raguard_bootstrapped', 'true')
     mockViewport(true)
 
-    const { container } = await act(async () =>
-      render(
-        <MemoryRouter>
-          <LandingPage />
-        </MemoryRouter>
-      )
+    const { container } = render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
     )
 
-    expect(screen.getByText('Why Veritas RAG?')).toBeInTheDocument()
-    expect(screen.getByText('Security First. Always.')).toBeInTheDocument()
-    expect(screen.getByText('Built for Enterprise AI Teams.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Frequently Asked Questions')).toBeInTheDocument()
-    expect(screen.getByText(/Ready to Build AI You Can/i)).toBeInTheDocument()
+    await waitFor(
+      () => {
+        expect(screen.getByText('Designed for Enterprise Scale.')).toBeInTheDocument()
+        expect(screen.getByText('Why Veritas RAG?')).toBeInTheDocument()
+        expect(screen.getByText('Security First. Always.')).toBeInTheDocument()
+        expect(screen.getByText('Built for Enterprise AI Teams.')).toBeInTheDocument()
+        expect(screen.getByLabelText('Frequently Asked Questions')).toBeInTheDocument()
+        expect(screen.getByText(/Ready to Build AI You Can/i)).toBeInTheDocument()
+        expect(container.querySelectorAll('footer')).toHaveLength(1)
+      },
+      { timeout: 5000 }
+    )
     expect(screen.queryByText('Launch Workspace')).not.toBeInTheDocument()
     expect(screen.queryByText('Request Enterprise Demo')).not.toBeInTheDocument()
 
@@ -451,5 +458,80 @@ describe('Landing Page Entrance & Scroll Animation Integration', () => {
     expect(heading.style.opacity).toBe('1')
     expect(screen.getByText('The Complete RAG Infrastructure.')).toBeInTheDocument()
     expect(screen.getByText('Deploy enterprise-grade RAG systems with grounded responses, explainability, and reliability built in.')).toBeInTheDocument()
+  })
+
+  it('SectionCinematicBackground enables 3D perspective camera rig on desktop and disables it in reduced-motion', async () => {
+    mockViewport(true, 900, false)
+    const { container, unmount } = await act(async () =>
+      render(
+        <LayeredSection
+          index={1}
+          sectionId="platform-showcase"
+          surface="dark"
+          background={<SectionCinematicBackground variant="platform" />}
+        >
+          <div>Platform Content</div>
+        </LayeredSection>
+      )
+    )
+
+    const bg = container.querySelector('[data-section-bg="platform"]') as HTMLElement
+    expect(bg).toBeInTheDocument()
+    expect(bg.style.perspective).toBe('1200px')
+    unmount()
+
+    mockViewport(true, 900, true)
+    const reduced = await act(async () =>
+      render(
+        <LayeredSection
+          index={1}
+          sectionId="platform-showcase"
+          surface="dark"
+          background={<SectionCinematicBackground variant="platform" />}
+        >
+          <div>Platform Content</div>
+        </LayeredSection>
+      )
+    )
+    const reducedBg = reduced.container.querySelector('[data-section-bg="platform"]') as HTMLElement
+    expect(reducedBg.style.perspective).toBe('')
+  })
+
+  it('useDocumentVisible shares a single visibilitychange listener and cleans up on unmount', async () => {
+    const addSpy = vi.spyOn(document, 'addEventListener')
+    const removeSpy = vi.spyOn(document, 'removeEventListener')
+
+    function VisibilityProbe() {
+      const visible = useDocumentVisible()
+      return <span data-testid="vis">{visible ? 'visible' : 'hidden'}</span>
+    }
+
+    const { unmount } = await act(async () =>
+      render(
+        <>
+          <VisibilityProbe />
+          <VisibilityProbe />
+        </>
+      )
+    )
+
+    const visCalls = addSpy.mock.calls.filter(([evt]) => evt === 'visibilitychange')
+    expect(visCalls).toHaveLength(1)
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.getAllByTestId('vis')[0].textContent).toBe('hidden')
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    expect(screen.getAllByTestId('vis')[0].textContent).toBe('visible')
+
+    unmount()
+    const removeVisCalls = removeSpy.mock.calls.filter(([evt]) => evt === 'visibilitychange')
+    expect(removeVisCalls).toHaveLength(1)
   })
 })

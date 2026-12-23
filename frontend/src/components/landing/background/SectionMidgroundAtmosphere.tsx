@@ -15,15 +15,15 @@ export function SectionMidgroundAtmosphere() {
 
   const { scrollYProgress } = useScroll()
   const smoothScroll = useSpring(scrollYProgress, {
-    stiffness: 110,
-    damping: 28,
-    mass: 0.65,
-    restDelta: 0.001,
+    stiffness: 180,
+    damping: 27,
+    mass: 1.0,
+    restDelta: 0.0005,
   })
 
   const gridY = useTransform(smoothScroll, [0, 1], [0, -96])
-  const primaryOrbY = useTransform(smoothScroll, [0, 0.5, 1], ['-10%', '22%', '55%'])
-  const secondaryOrbY = useTransform(smoothScroll, [0, 0.5, 1], ['65%', '30%', '-5%'])
+  const primaryOrbY = useTransform(smoothScroll, [0, 0.5, 1], ['-10vh', '22vh', '55vh'])
+  const secondaryOrbY = useTransform(smoothScroll, [0, 0.5, 1], ['65vh', '30vh', '-5vh'])
 
   return (
     <div
@@ -31,22 +31,22 @@ export function SectionMidgroundAtmosphere() {
       data-continuous-atmosphere="true"
       className="fixed inset-0 pointer-events-none overflow-hidden z-[9]"
     >
-      {/* Evolving ambient radial light plane */}
+      {/* Evolving ambient radial light plane (GPU transform3d only) */}
       <motion.div
         style={{
-          top: enableMotion ? primaryOrbY : '10%',
+          y: enableMotion ? primaryOrbY : '10vh',
           background:
             'radial-gradient(ellipse 55% 45% at 22% 35%, hsl(175 84% 26% / 0.038), transparent 70%)',
         }}
-        className="absolute inset-x-0 h-[70vh]"
+        className="absolute top-0 inset-x-0 h-[70vh]"
       />
       <motion.div
         style={{
-          top: enableMotion ? secondaryOrbY : '45%',
+          y: enableMotion ? secondaryOrbY : '45vh',
           background:
             'radial-gradient(ellipse 55% 45% at 78% 55%, hsl(210 80% 52% / 0.032), transparent 70%)',
         }}
-        className="absolute inset-x-0 h-[70vh]"
+        className="absolute top-0 inset-x-0 h-[70vh]"
       />
 
       {/* Continuous subtle blueprint grid drifting smoothly with overall scroll */}
